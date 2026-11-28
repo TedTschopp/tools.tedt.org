@@ -27,7 +27,7 @@ import {
   summary,
 } from "./utility.js";
 import { categories, drawUtilityArt, kinds } from "./utility-art.js";
-import { gridKinds, gridNames, gridScaleNote, gridColors, loadGridImages } from "./grid-network.js";
+import { gridKinds, gridNames, gridScaleNote, gridColors, loadGridImages, originalGridNetwork, originalGridView } from "./grid-network.js";
 import { stationAreas } from "./substations.js";
 import { homeTable, localArea, localRow, localValue } from "./local-lenses.js";
 import { shapeNames } from "./source-areas.js";
@@ -329,7 +329,10 @@ function utilityScaleText() {
 function utilityMenu(open) {
   $("utility-panel").hidden = !open;
   $("utility-menu").setAttribute("aria-expanded", String(open));
-  if (open) closeSearch();
+  if (open) {
+    closeSearch();
+    $("grid-source-view").href = originalGridView(map);
+  }
 }
 function showUtility(area, kind) {
   if (!area?.values[kind] || !map.utility.filters.has(kind)) return;
@@ -900,7 +903,8 @@ function legend() {
       '</div><small id="utility-legend-scale">' +
       esc(utilityScaleText()) +
       "</small>" + (map.gridFilters.has("transmission") || map.gridFilters.has("distribution") ?
-        '<small id="grid-scale-note">' + gridScaleNote + '</small>' : "") + "</div>"
+        '<small id="grid-scale-note">' + gridScaleNote(map.scale, map.powerGrid) + '</small>' +
+        '<button class="grid-source-link" data-action="publisher-grid">View SCE’s original map ↗</button>' : "") + "</div>"
     : "";
   const shapeLayer = map.sourceAreas.layer(l);
   const switcher = shapeLayer
@@ -952,6 +956,9 @@ function drawStatus() {
   updateText($("geography-status"), reading);
   const scope = $("utility-legend-scale");
   if (scope) updateText(scope, utilityScaleText());
+  const gridNote = $("grid-scale-note");
+  if (gridNote) updateText(gridNote, gridScaleNote(map.scale, map.powerGrid));
+  if (!$("utility-panel").hidden) $("grid-source-view").href = originalGridView(map);
   const terrainNote = $("legend").querySelector(".legend-note");
   if (map.lens.id === "terrain" && terrainNote)
     updateText(
@@ -1353,6 +1360,20 @@ function showDialog(type, title, html) {
   $("dialog-body").scrollTop = 0;
   if (!$("dialog").open) $("dialog").showModal();
 }
+function showPublisherMap(kind = originalGridNetwork(map)) {
+  const url = originalGridView(map, kind);
+  const controls = ["distribution", "transmission"].filter(k => map.opts.utility && map.gridFilters.has(k))
+    .map(k => '<button class="action-btn" data-publisher-network="' + k + '" aria-pressed="' +
+      (k === kind) + '">' + (k === "distribution" ? "Distribution detail" : "Transmission overview") + '</button>')
+    .join("");
+  showDialog("publisher-grid", "SCE’s original DRPEP map",
+    '<div class="publisher-controls" role="group" aria-label="SCE map scale">' + controls +
+    '<a href="' + esc(url) + '" target="_blank" rel="noopener">Open in a new tab ↗</a></div>');
+  const frame = document.createElement("iframe");
+  frame.title = "Live Southern California Edison DRPEP map";
+  frame.src = url;
+  $("dialog-body").append(frame);
+}
 function closeDialog() {
   if ($("dialog").open) $("dialog").close();
 }
@@ -1740,7 +1761,7 @@ function snapshot() {
       c.fillText(gridNames[kind],gx+26,h+110);
       gx += 40 + c.measureText(gridNames[kind]).width;
     }
-    if (gx > 15) c.fillText(gridScaleNote,gx,h+110,w-gx-15);
+    if (gx > 15) c.fillText(gridScaleNote(map.scale, map.powerGrid),gx,h+110,w-gx-15);
   }
   c.strokeStyle = "#fbf7df";
   c.lineWidth = 1.5;
@@ -1761,6 +1782,20 @@ function install() {
   const click = async (e) => {
     const el = e.target.closest("button,a");
     if (!el) return;
+    if (el.dataset.publisherNetwork) {
+      if (el.getAttribute("aria-pressed") !== "true") {
+        showPublisherMap(el.dataset.publisherNetwork);
+        $("dialog-body").querySelector('[aria-pressed="true"]')?.focus();
+      }
+      return;
+    }
+    if (el.dataset.action === "publisher-grid" ||
+        (el.id === "grid-source-view" && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)) {
+      e.preventDefault();
+      utilityMenu(false);
+      showPublisherMap();
+      return;
+    }
     if (el.dataset.dossier) {
       const container = $("side-body");
       for (const button of container.querySelectorAll("[data-dossier]"))
@@ -1937,6 +1972,7 @@ function install() {
     }
   };
   $("dialog").addEventListener("close", () => {
+    if ($("dialog").dataset.view === "publisher-grid") $("dialog-body").replaceChildren();
     scheduleHash();
     $("nav-map").setAttribute("aria-current", "page");
     $("nav-almanac").removeAttribute("aria-current");

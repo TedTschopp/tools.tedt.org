@@ -1074,6 +1074,42 @@ dialog[open] {
 dialog::backdrop {
   background: #102c25a3;
 }
+dialog[data-view="publisher-grid"] {
+  width: min(1500px, 96vw);
+  height: 92dvh;
+  max-height: 92dvh;
+}
+dialog[data-view="publisher-grid"] #dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+.publisher-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.publisher-controls button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.publisher-controls a { margin-left: auto; }
+.grid-source-link {
+  display: block;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+dialog[data-view="publisher-grid"] iframe {
+  border: 0;
+  width: 100%;
+  flex: 1;
+}
 .dialog-head {
   padding: 18px 24px 15px;
   display: flex;

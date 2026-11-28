@@ -248,7 +248,9 @@ def check():
     counts = portals["substations"]
     network = portals["network"]
     from grid_network import DPI, LAYERS, SAMPLES, map_bounds, source_paths
-    assert set(network) == {"projection", "samplesPerMile", "bounds", "layers"}
+    from grid_display import registration as check_grid_drawing, source_name
+    assert set(network) == {"projection", "samplesPerMile", "bounds", "layers", "detail"}
+    assert set(network["detail"]) == set(LAYERS)
     assert network["projection"] == 3310 and network["samplesPerMile"] == SAMPLES
     assert network["bounds"] == map_bounds(territory()) and set(network["layers"]) == set(LAYERS)
     x0, y0, x1, y1 = network["bounds"]
@@ -263,7 +265,17 @@ def check():
         with Image.open(OUT / report["file"]) as image:
             assert image.format == "PNG" and image.size == ((x1-x0)*SAMPLES, (y1-y0)*SAMPLES)
             assert image.convert("RGBA").getchannel("A").getextrema() == (0, 255)
+        detail = network["detail"][kind]
+        data = (OUT / detail["file"]).read_bytes()
+        assert data == (RAW / source_name(kind)).read_bytes() and sha256(data).hexdigest() == detail["sha256"]
+        drawing = json.loads(data)
+        assert drawing["source"] == LAYERS[kind] and drawing["printSha256"] == report["sha256"]
+        assert drawing["version"] == 2 and drawing["records"] == report["records"]
+        assert all(drawing[k] == network[k] for k in ("bounds", "projection", "samplesPerMile"))
+        checks = check_grid_drawing(drawing["tiles"], drawing["styles"], RAW / original)
+        assert checks == drawing["registration"] and min(checks["linesOnPrint"], checks["printNearLines"]) >= .97
     print("PASS · both published overlays equal the original DRPEP map exports, with 48 source geography checks")
+    print("PASS · multipart DRPEP display geometries retain their source hashes and match both regional prints")
     assert counts["sourceCount"] == 884 and sum(r["count"] for r in counts["areas"]) == counts["included"]
     assert sum(r[local["fields"]["substations"]["index"]] for r in powers["rows"]) == counts["included"]
     assert np.all((col["portalFire3"] >= 0) & (col["portalFire3"] <= 10000))
@@ -438,6 +450,8 @@ def check():
     # Reread the portable artifact as an independent WGS84 feature collection.
     with zipfile.ZipFile(OUT / "SCE-one-mile-hexes.zip") as z:
         assert z.testzip() is None
+        for detail in network["detail"].values():
+            assert sha256(z.read(detail["file"])).hexdigest() == detail["sha256"]
         for report in network["layers"].values():
             assert sha256(z.read(report["file"])).hexdigest() == report["sha256"]
             stem = report["file"].removesuffix(".png")
