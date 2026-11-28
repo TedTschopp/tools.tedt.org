@@ -556,6 +556,9 @@ test('the main map overlays the exact source pixels in California Albers, includ
     const {assetUrl} = await import(new URL('js/assets.js', document.baseURI).href);
     const {network} = await (await fetch(assetUrl('data/sce-portals.json'))).json();
     const grid = await loadGridImages(network);
+    const originals=Object.fromEntries(await Promise.all(Object.entries(network.layers).map(async ([kind,layer]:[string,any])=>{
+      const image=new Image();image.src=assetUrl('data/'+layer.file);await image.decode();return [kind,image];
+    })));
     const [x0,y0,x1,y1] = network.bounds, p = network.samplesPerMile;
     const make = () => {
       const canvas = document.createElement('canvas');
@@ -568,7 +571,7 @@ test('the main map overlays the exact source pixels in California Albers, includ
       actual.resetTransform();
       actual.clearRect(0,0,actual.canvas.width,actual.canvas.height);
       reference.clearRect(0,0,reference.canvas.width,reference.canvas.height);
-      for(const kind of filters) reference.drawImage(grid.images[kind],0,0);
+      for(const kind of filters) reference.drawImage(originals[kind],0,0);
       actual.setTransform(p,0,0,p,-x0*p,-y0*p);
       drawGridLines(actual,grid,new Set(filters),{x0,y0,x1,y1});
       const a=actual.getImageData(0,0,actual.canvas.width,actual.canvas.height).data;
@@ -577,9 +580,10 @@ test('the main map overlays the exact source pixels in California Albers, includ
       for(let i=0;i<a.length;i++) if(a[i]!==b[i]) mismatch++;
       diffs.push(mismatch);
     }
-    return {projection:network.projection,p,diffs};
+    const decoded=Object.values(grid.images).every(image=>image instanceof ImageBitmap || image instanceof HTMLCanvasElement);
+    return {projection:network.projection,p,diffs,decoded};
   });
-  expect(comparisons).toEqual({projection:3310,p:8,diffs:[0,0,0,0]});
+  expect(comparisons).toEqual({projection:3310,p:8,diffs:[0,0,0,0],decoded:true});
 });
 
 test('a click through visible DRPEP artwork selects the same one-mile hex with the layer on or off', async ({page}) => {
@@ -674,11 +678,13 @@ test('the distribution source image stays registered on a landscape phone from f
   await page.setViewportSize({width:844,height:390});
   await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=58&layers=utility,grid,art&resources=&gridlayers=distribution');
   await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
+  const sharedZoom=()=>Number(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('z') ?? 1);
   await page.getByRole('button',{name:'Fit full territory',exact:true}).click();
+  await expect.poll(sharedZoom).toBe(1);
   await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
   for(let i=0;i<8;i++) await page.getByRole('button',{name:'Zoom in',exact:true}).click();
   await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
-  expect(Number(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('z'))).toBeGreaterThan(50);
+  await expect.poll(sharedZoom).toBe(60);
 });
 
 test('terrain and a registered overlay land on the same device pixels across a cache edge and zoom refinement', async ({page})=>{
@@ -767,4 +773,22 @@ test('wave tiles have a fixed geographic period through a zoom and a partial ter
     expect(x).toBeCloseTo(1/12);expect(y).toBeCloseTo(1/12);
     expect(ox).toBeCloseTo(0);expect(oy).toBeCloseTo(0);
   }
+});
+
+
+test('the grid keeps a decoded copy when the browser bitmap decoder is unavailable',async({page})=>{
+  await page.goto('/edison-atlas/');
+  await expect(page.locator('#loading')).toBeHidden();
+  const sizes=await page.evaluate(async()=>{
+    const {loadGridImages}=await import(new URL('js/grid-network.js',document.baseURI).href);
+    const {assetUrl}=await import(new URL('js/assets.js',document.baseURI).href);
+    const {network}=await (await fetch(assetUrl('data/sce-portals.json'))).json();
+    const decode=window.createImageBitmap;
+    try {
+      window.createImageBitmap=async()=>{throw new Error('Bitmap decoder unavailable');};
+      const grid=await loadGridImages(network);
+      return Object.values(grid.images).map((img:any)=>[img instanceof HTMLCanvasElement,img.width,img.height]);
+    } finally {window.createImageBitmap=decode;}
+  });
+  expect(sizes).toEqual([[true,3000,2888],[true,3000,2888]]);
 });

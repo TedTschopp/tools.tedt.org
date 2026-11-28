@@ -8,15 +8,39 @@ export const gridColors = {
   distribution: ["#0000ff", "#cbc3e3", "#de40d9", "#ffa500", "#944a00", "#ffff00", "#ffcdcc", "#00ff00"],
 };
 
+async function sourceBitmap(file) {
+  const response = await fetch(assetUrl("data/" + file));
+  if (!response.ok) throw new Error("Could not load the DRPEP overlay " + file);
+  const blob = await response.blob();
+  // WebKit can discard an HTMLImageElement's decoded pixels while the map is
+  // idle. Retain the original pixels so the first drag never decodes the PNG.
+  if (typeof createImageBitmap === "function") {
+    try { return await createImageBitmap(blob); } catch { /* Try the image decoder below. */ }
+  }
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ink = canvas.getContext("2d", {willReadFrequently: true});
+    ink.drawImage(image, 0, 0);
+    ink.getImageData(0, 0, 1, 1);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function loadGridImages(network) {
   const [x0, y0, x1, y1] = network.bounds;
   const p = network.samplesPerMile;
   const entries = await Promise.all(Object.entries(network.layers).map(async ([kind, layer]) => {
-    const image = new Image();
-    image.src = assetUrl("data/" + layer.file);
-    await image.decode();
-    if (network.projection !== 3310 || image.naturalWidth !== (x1 - x0) * p ||
-        image.naturalHeight !== (y1 - y0) * p)
+    const image = await sourceBitmap(layer.file);
+    if (network.projection !== 3310 || image.width !== (x1 - x0) * p ||
+        image.height !== (y1 - y0) * p)
       throw new Error("The DRPEP image does not match its California Albers extent");
     return [kind, image];
   }));
