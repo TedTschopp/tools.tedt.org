@@ -297,6 +297,32 @@ def check():
         near = np.logical_or.reduce([publisher_ink[iy+dy,ix+dx]
                                      for dx in (-1,0,1) for dy in (-1,0,1)])
         assert near.mean() > 0.999, (kind, near.mean())
+    from grid_drawing import on_print, trace_print
+    from PIL import ImageDraw
+    # An oblique print with an actual gap must retain the gap and its bearing.
+    control = Image.new("L", (48, 40))
+    pen = ImageDraw.Draw(control)
+    pen.line((4, 6, 19, 14), fill=255, width=2)
+    pen.line((27, 18, 43, 26), fill=255, width=2)
+    ink = np.asarray(control) > 0
+    traced = trace_print(ink, 3)
+    assert len(traced) and on_print(traced, ink).all()
+    left = np.min(traced[:, [0, 2]], axis=1)
+    right = np.max(traced[:, [0, 2]], axis=1)
+    assert (right < 21).any() and (left > 24).any()
+    assert not ((left < 19) & (right > 27)).any()
+    branches = np.vstack([(np.asarray(c).reshape(-1, 4) + [ox, oy, ox, oy]) / drawing["units"]
+                          for ox, oy, c in drawing["branches"]])
+    lengths = np.linalg.norm(branches[:, 2:] - branches[:, :2], axis=1)
+    assert (lengths > 0).all() and np.any((lengths > 0.25) & (lengths < 1))
+    assert ((np.abs(branches[:, 0] - 119) < 5) & (np.abs(branches[:, 1] - 264) < 4) & (lengths < 1)).any()
+    distribution_print = masks["distribution"] > 0
+    for f in np.linspace(0, 1, 17):
+        points = (1-f)*branches[:, :2] + f*branches[:, 2:]
+        ix, iy = np.floor(points - [x0, y0]).astype(int).T
+        assert np.logical_or.reduce([distribution_print[iy+dy, ix+dx]
+                                    for dx in (-1, 0, 1) for dy in (-1, 0, 1)]).all()
+    print("PASS · additional distribution lines follow the registered print, retain gaps and include sub-mile marks around Duarte")
     both = np.array(Image.open(BytesIO(b64decode(network["images"]["both"]))))
     assert np.array_equal(both[:,:,3], np.maximum(masks["transmission"],masks["distribution"]))
     shared = (masks["transmission"]>0) & (masks["distribution"]>0)

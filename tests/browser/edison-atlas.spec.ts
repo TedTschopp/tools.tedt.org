@@ -531,7 +531,7 @@ test('the territory map opens with separately switchable grid lines and clickabl
   await page.reload();
   await expect(side.locator('.lens-callout strong')).toContainText(hit.count + ' substation record');
   await page.goto('/edison-atlas/#lens=terrain&x=120.131&y=265.228&z=30');
-  await expect(legend.locator('#grid-scale-note')).toHaveText('DRPEP regional routes · tint shows coverage');
+  await expect(legend.locator('#grid-scale-note')).toHaveText('DRPEP routes · shorter distribution branches shown');
   await expect(legend.locator('#grid-coverage-overlap')).toBeHidden();
   await expect(legend).toContainText('Transmission');
   await expect(legend).toContainText('Distribution');
@@ -602,7 +602,7 @@ test('off-grid DRPEP strokes keep their geographic alignment and screen width ac
       }
       if (!sample) throw Error('Missing oblique corridor control');
       const [[ox,oy],coords,[a,b,u,v]]=sample;
-      const fixture={...corridors,transmission:[],distribution:[],[kind]:[[ox,oy,coords]]};
+      const fixture={...corridors,transmission:[],distribution:[],branches:[],[kind]:[[ox,oy,coords]]};
       const grid=await loadGridImages({...network,corridors:fixture});
       const x=(a+u)/2,y=(b+v)/2,len=Math.hypot(u-a,v-b), cos=(u-a)/len,sin=(v-b)/len;
       for (const dpr of [1,2]) for (const scale of [6,18,42]) {
@@ -643,4 +643,71 @@ test('off-grid DRPEP strokes keep their geographic alignment and screen width ac
   expect(results.widthsDuringPreview.length).toBeGreaterThan(0);
   for (const width of results.widthsDuringPreview)
     expect(Math.min(Math.abs(width-1.25),Math.abs(width-2.4))).toBeLessThan(0.001);
+});
+
+test('a close-up distribution branch appears at the detail zoom and clicks through to its hex', async ({page}) => {
+  await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=32&layers=utility,grid,art&resources=&gridlayers=transmission,distribution');
+  await expect(page.locator('#loading')).toBeHidden();
+  const mark = await page.evaluateHandle(async () => {
+    const {HexMap} = await import(new URL('js/map.js',document.baseURI).href);
+    let m: any;
+    const setLens = HexMap.prototype.setLens;
+    try {
+      HexMap.prototype.setLens = function(...args: any[]) { m=this; return setLens.apply(this,args); };
+      document.querySelector<HTMLButtonElement>('#side-body [data-lens="terrain"]')!.click();
+    } finally { HexMap.prototype.setLens = setLens; }
+    const hasBranch: boolean[] = [];
+    const stroke = CanvasRenderingContext2D.prototype.stroke;
+    try {
+      for (const scale of [23.9,24.1,38]) {
+        let painted = false;
+        CanvasRenderingContext2D.prototype.stroke = function(...args: any[]) {
+          if (this.canvas === m.powerGrid.canvas && this.strokeStyle === '#287975') painted = true;
+          return Reflect.apply(stroke,this,args);
+        };
+        m.go(119,264,scale/m.base); m.draw();
+        hasBranch.push(painted);
+      }
+    } finally { CanvasRenderingContext2D.prototype.stroke = stroke; }
+    const frame=m.powerGrid.frame, c=m.powerGrid.canvas.getContext('2d');
+    const corridors=m.m.portals.network.corridors, u=corridors.units;
+    const box=document.querySelector('#map')!.getBoundingClientRect();
+    for (const [ox,oy,coords] of corridors.branches) {
+      for (let n=0;n<coords.length;n+=4) {
+        const [x,y,xx,yy]=coords.slice(n,n+4);
+        const len=Math.hypot(x-xx,y-yy)/u;
+        if (len<0.25 || len>=1) continue;
+        const wx=(ox+(x+xx)/2)/u, wy=(oy+(y+yy)/2)/u;
+        const [sx,sy]=m.screen(wx,wy), cell=m.cellAt(wx,wy);
+        if (Math.abs(wx-119)>5 || Math.abs(wy-264)>4 || cell<0 || m.hitLabel([sx,sy]) ||
+            document.elementFromPoint(box.x+sx,box.y+sy)!==document.querySelector('#map')) continue;
+        const pixels=c.getImageData(Math.round(wx*frame.px-frame.left)-1,Math.round(wy*frame.px-frame.top)-1,3,3).data;
+        let teal=false;
+        for(let k=0;k<pixels.length;k+=4)
+          if (Math.abs(pixels[k]-40)<12 && Math.abs(pixels[k+1]-121)<12 &&
+              Math.abs(pixels[k+2]-117)<12 && pixels[k+3]>160) teal=true;
+        if (teal) return {hasBranch,tile:m.m.val(cell,'col')+','+m.m.val(cell,'row'),position:() => {
+          const [x,y] = m.screen(wx,wy);
+          return {x,y};
+        }};
+      }
+    }
+    throw new Error('No visible short distribution mark in the Duarte print');
+  });
+  // Opening the inspector moves the map to the other side of the window.
+  const position = () => mark.evaluate(p => p.position());
+  const control = await mark.evaluate(p => ({hasBranch:p.hasBranch,tile:p.tile}));
+  expect(control.hasBranch).toEqual([false,true,true]);
+  await expect(page.locator('#grid-scale-note')).toContainText('shorter distribution branches shown');
+  await page.locator('#map').click({position:await position()});
+  await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
+  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(control.tile);
+  await page.locator('#utility-menu').click();
+  await page.locator('[data-grid-filter="distribution"]').click();
+  await page.locator('#utility-menu').click();
+  await expect(page.locator('#grid-scale-note')).not.toContainText('shorter distribution');
+  await expect(page.locator('#legend')).toContainText('Transmission');
+  await page.locator('#map').click({position:await position()});
+  await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
+  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(control.tile);
 });

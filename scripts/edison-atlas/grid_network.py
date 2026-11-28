@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 import numpy as np
 import shapely as sh
 from affine import Affine
+from grid_drawing import DRAWING_UNITS, distinct_strokes, on_print, tiles_for, trace_print
 from fetch import MILE, RAW
 from geography import territory
 from PIL import Image, ImageFilter
@@ -27,6 +28,7 @@ LAYERS = {
 PRINT = "https://utility.arcgisonline.com/arcgis/rest/services/Utilities/PrintingTools/GPServer/Export%20Web%20Map%20Task/execute"
 SR = {"wkid": 3310}
 SUBPIXELS = 3
+BRANCH_FILE = "drpep/grid-distribution-branch-print.json"
 ROUTE_COLOR = [155, 32, 191, 255]
 CONTROL_COLOR = [12, 185, 65, 255]
 COLORS = {
@@ -297,8 +299,11 @@ def render_batch(layer, fid, bounds, batch):
 def capture():
     sources = {filename(k): u + "/query" for k, u in LAYERS.items()}
     sources.update({print_filename(k): u + "/query" for k, u in LAYERS.items()})
+    sources[BRANCH_FILE] = LAYERS["distribution"] + "/query"
+    need_branches = not (RAW / BRANCH_FILE).exists()
     todo = {k: u for k, u in LAYERS.items()
-            if not (RAW / filename(k)).exists() or not (RAW / print_filename(k)).exists()}
+            if not (RAW / filename(k)).exists() or not (RAW / print_filename(k)).exists()
+            or (k == "distribution" and need_branches)}
     if not todo:
         return sources
     land = territory()
@@ -331,6 +336,7 @@ def capture():
         errors = [zero_error]
         counts = []
         digests = set()
+        detail = np.empty((0, 4))
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             for mask, error in pool.map(
@@ -343,6 +349,12 @@ def capture():
                 counts.append(int(mask.sum()))
                 combined |= mask
                 errors.append(error)
+                if kind == "distribution" and need_branches:
+                    # Working with the original regional print batches distinguishes
+                    # marks that merge in the complete map of a dense urban area.
+                    strokes = trace_print(mask, SUBPIXELS)
+                    strokes = strokes[distinct_strokes(strokes, detail, 0.55)]
+                    detail = np.vstack((detail, strokes))
         # The three samples per axis provide antialiasing for the single published mile pixel.
         shade = (
             np.rint(
@@ -382,9 +394,26 @@ def capture():
                     "overviewSha256":hashlib.sha256(dest.read_bytes()).hexdigest(),
                     "alpha":png(np.array(picture))}
         dest = RAW / print_filename(kind)
-        temp = dest.with_suffix(".part")
-        temp.write_text(json.dumps(coverage, separators=(",", ":")))
-        temp.replace(dest)
+        if dest.exists():
+            if json.loads(dest.read_bytes()) != coverage:
+                raise ValueError("The source print differs from the archived regional coverage")
+        else:
+            temp = dest.with_suffix(".part")
+            temp.write_text(json.dumps(coverage, separators=(",", ":")))
+            temp.replace(dest)
+        if kind == "distribution" and need_branches:
+            if not len(detail) or not on_print(detail, combined).all():
+                raise ValueError("Distribution detail did not match the registered source print")
+            map_lines = (detail.reshape(-1, 2, 2) + 0.5) / SUBPIXELS + [x0, y0]
+            land_miles = sh.transform(land, lambda coords: coords / [MILE, -MILE])
+            branch = {"projection":3310, "supportMiles":1, "units":DRAWING_UNITS,
+                      "records":total, "batches":len(batches), "samplesPerMile":SUBPIXELS,
+                      "printSha256":hashlib.sha256(dest.read_bytes()).hexdigest(),
+                      "tiles":tiles_for(map_lines, land_miles, bounds)}
+            dest = RAW / BRANCH_FILE
+            temp = dest.with_suffix(".part")
+            temp.write_text(json.dumps(branch, separators=(",", ":")))
+            temp.replace(dest)
         print(
             kind,
             {k: v for k, v in obj.items() if k not in {"alpha", "bounds"}},
