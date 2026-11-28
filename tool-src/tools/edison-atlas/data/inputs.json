@@ -3582,6 +3582,12 @@
   "sha256": "85134dd0bd9c1f78a64ebe37ec61c54aa2d5d3dd51759a8c5097421c67235e6d"
  },
  {
+  "file": "drpep/grid-distribution-publisher-paths-8ppm.json",
+  "url": "https://drpep.sce.com/arcgis_server/rest/services/Hosted/Distribution_circuits/FeatureServer/0/query",
+  "bytes": 16886329,
+  "sha256": "01e8d703ac755a83ffaeded7929e02e43313721e53e1a7a3a8447553a707c9dc"
+ },
+ {
   "file": "drpep/grid-transmission-albers-8ppm-32dpi.json",
   "url": "https://drpep.sce.com/arcgis_server/rest/services/Hosted/ICA_Layer/FeatureServer/19",
   "bytes": 565,
@@ -3592,6 +3598,12 @@
   "url": "https://drpep.sce.com/arcgis_server/rest/services/Hosted/ICA_Layer/FeatureServer/19",
   "bytes": 111602,
   "sha256": "d5ecc7f9d62a5616810da33bdf672bf03cef1d08eec924f57cb7bd20a817a0b7"
+ },
+ {
+  "file": "drpep/grid-transmission-publisher-paths-8ppm.json",
+  "url": "https://drpep.sce.com/arcgis_server/rest/services/Hosted/ICA_Layer/FeatureServer/19/query",
+  "bytes": 182289,
+  "sha256": "c7cc0973c902fe23672fed081c8ea5ae7b8366513c63b52008e55a615f2887b7"
  },
  {
   "file": "drpep/hex/caiso/features-000000.json",

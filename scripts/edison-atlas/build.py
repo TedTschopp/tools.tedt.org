@@ -29,6 +29,7 @@ from geography import (
     write_json,
 )
 from grid_network import route_images
+from grid_display import publish as publish_grid_detail
 from local_sources import build_local, write_source_layers
 from planning import cooling_centers, planning_fields
 from planning_geography import add_planning_geography
@@ -131,6 +132,7 @@ def main():
     )
     portals = sce_reports()
     portals["network"] = route_images()
+    portals["network"]["detail"] = publish_grid_detail()
     add_substations(portals, local)
     portals["cooling"], local_columns["sceCooling"] = cooling_centers(
         local, polygons, col, row
@@ -371,6 +373,8 @@ def main():
             "sce-portals.json",
             "grid-transmission.png",
             "grid-distribution.png",
+            "grid-transmission-lines.json",
+            "grid-distribution-lines.json",
             "land-access.json",
             "geography-profiles.json",
         ):

@@ -13,7 +13,7 @@ test('returning visitors load matching modules, hexes and route data even with s
     staleRequests.push(route.request().url());
     await route.fulfill({contentType:'text/css',body:'.grid-line { visibility: hidden }'});
   });
-  await page.route(/\/edison-atlas\/data\/(atlas\.json|hexes\.bin|sce-portals\.json|grid-(?:transmission|distribution)\.png)$/, async route => {
+  await page.route(/\/edison-atlas\/data\/(atlas\.json|hexes\.bin|sce-portals\.json|grid-(?:transmission|distribution)(?:\.png|-lines\.json))$/, async route => {
     staleRequests.push(route.request().url());
     await route.fulfill({body:'old incompatible snapshot'});
   });
@@ -25,7 +25,8 @@ test('returning visitors load matching modules, hexes and route data even with s
     const paths = [imports['./js/app.js'], imports['./js/map.js'], datasets['data/atlas.json'],
       datasets['data/hexes.bin'], datasets['data/sce-portals.json'],
       datasets['data/grid-transmission.png'], datasets['data/grid-distribution.png'],
-      document.querySelector<HTMLLinkElement>('link[href^="style."]')!.getAttribute('href')!];
+      document.querySelector<HTMLLinkElement>('link[href^="style."]')!.getAttribute('href')!,
+      datasets['data/grid-transmission-lines.json'], datasets['data/grid-distribution-lines.json']];
     return Promise.all(paths.map(async (url: string) => {
       const bytes = await (await fetch(url)).arrayBuffer();
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -41,6 +42,8 @@ test('returning visitors load matching modules, hexes and route data even with s
   expect(modules[5].url).toBe(`data/grid-transmission.${modules[5].digest}.png`);
   expect(modules[6].url).toBe(`data/grid-distribution.${modules[6].digest}.png`);
   expect(modules[7].url).toBe(`style.${modules[7].digest}.css`);
+  expect(modules[8].url).toBe(`data/grid-transmission-lines.${modules[8].digest}.json`);
+  expect(modules[9].url).toBe(`data/grid-distribution-lines.${modules[9].digest}.json`);
 });
 
 test('panning detailed terrain avoids one display-canvas fill per hex', async ({page}) => {
@@ -540,7 +543,7 @@ test('the territory map opens with separately switchable grid lines and clickabl
   await page.reload();
   await expect(side.locator('.lens-callout strong')).toContainText(hit.count + ' substation record');
   await page.goto('/edison-atlas/#lens=terrain&x=120.131&y=265.228&z=30');
-  await expect(legend.locator('#grid-scale-note')).toHaveText('SCE DRPEP · original regional map images');
+  await expect(legend.locator('#grid-scale-note')).toHaveText('SCE DRPEP · vector lines · ⅛-mile precision');
   await expect(legend.locator('#grid-coverage-overlap')).toBeHidden();
   await expect(legend).toContainText('Transmission');
   await expect(legend).toContainText('Distribution');
@@ -548,7 +551,7 @@ test('the territory map opens with separately switchable grid lines and clickabl
   await expect(legend.locator('#grid-scale-note')).toHaveText('SCE DRPEP · original regional map images');
 });
 
-test('the main map overlays the exact source pixels in California Albers, including overlaps and gaps', async ({page}) => {
+test('the regional view overlays the exact source pixels in California Albers, including overlaps and gaps', async ({page}) => {
   await page.goto('/edison-atlas/');
   await expect(page.locator('#loading')).toBeHidden();
   const comparisons = await page.evaluate(async () => {
@@ -573,7 +576,7 @@ test('the main map overlays the exact source pixels in California Albers, includ
       reference.clearRect(0,0,reference.canvas.width,reference.canvas.height);
       for(const kind of filters) reference.drawImage(originals[kind],0,0);
       actual.setTransform(p,0,0,p,-x0*p,-y0*p);
-      drawGridLines(actual,grid,new Set(filters),{x0,y0,x1,y1});
+      drawGridLines(actual,grid,new Set(filters),{x0,y0,x1,y1,s:p});
       const a=actual.getImageData(0,0,actual.canvas.width,actual.canvas.height).data;
       const b=reference.getImageData(0,0,reference.canvas.width,reference.canvas.height).data;
       let mismatch=0;
@@ -586,34 +589,82 @@ test('the main map overlays the exact source pixels in California Albers, includ
   expect(comparisons).toEqual({projection:3310,p:8,diffs:[0,0,0,0],decoded:true});
 });
 
-test('a click through visible DRPEP artwork selects the same one-mile hex with the layer on or off', async ({page}) => {
-  await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=32&layers=utility,grid,art&resources=&gridlayers=distribution');
+test('the vector pen keeps its screen width and source gaps across close zoom levels and pixel ratios', async ({page}) => {
+  await page.goto('/edison-atlas/');
+  const rows = await page.evaluate(async () => {
+    const {drawGridLines,gridScaleNote}=await import(new URL('js/grid-network.js',document.baseURI).href);
+    // Two isolated strokes share a latitude and have a half-mile gap.
+    const grid={bounds:[0,0,16,16],samplesPerMile:8,images:{},details:{distribution:{
+      styles:[{color:'#0000ff',points:1.5}],tiles:[[44,64,84,64,[[0,[[[[44,64],[18,0]],[[66,64],[18,0]]]]]]]],
+    }}};
+    const rows=[];
+    for(const dpr of [1,2]) for(const s of [16,46,110]){
+      const c=document.createElement('canvas').getContext('2d')!;
+      c.canvas.width=256*dpr; c.canvas.height=64*dpr;
+      const x0=8-128/s, y0=8-32/s;
+      c.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-y0*s*dpr);
+      drawGridLines(c,grid,new Set(['distribution']),{s,x0,y0,x1:x0+256/s,y1:y0+64/s});
+      const columnWidth=(wx:number)=>{
+        const pixels=c.getImageData(Math.floor((wx-x0)*s*dpr),0,1,c.canvas.height).data;
+        let alpha=0;
+        for(let i=3;i<pixels.length;i+=4)alpha+=pixels[i]/255;
+        return alpha/dpr;
+      };
+      rows.push([columnWidth(7.5),columnWidth(8),columnWidth(8.5)]);
+    }
+    return {rows,notes:[8,12,16].map(s=>gridScaleNote(s,grid))};
+  });
+  for(const [left,gap,right] of rows.rows){
+    expect(left).toBeCloseTo(2,1);
+    expect(gap).toBe(0);
+    expect(right).toBeCloseTo(2,1);
+  }
+  expect(rows.notes).toEqual(['SCE DRPEP · original regional map images',
+    'SCE DRPEP · regional images and vector lines','SCE DRPEP · vector lines · ⅛-mile precision']);
+});
+
+test('the shared Covina view shows individual lines and a click through one selects the underlying hex', async ({page}) => {
+  await page.setViewportSize({width:1440,height:950});
+  await page.goto('/edison-atlas/#lens=terrain&x=123.411&y=269.659&z=60.000&layers=utility%2Cplaces%2Croads%2Cwater%2Cgrid%2Cart');
   await expect(page.locator('#loading')).toBeHidden();
   const mark = await page.evaluateHandle(async () => {
     const {HexMap} = await import(new URL('js/map.js',document.baseURI).href);
+    const {drawGridLines} = await import(new URL('js/grid-network.js',document.baseURI).href);
     const draw = HexMap.prototype.draw;
     const m:any = await new Promise(resolve=>{
       HexMap.prototype.draw=function(...args:any[]){HexMap.prototype.draw=draw;draw.apply(this,args);resolve(this);};
       document.querySelector('#map')!.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
     });
+    m.go(123.411,269.659,60); m.draw();
     const el=m.overlay, box=el.getBoundingClientRect(), view=m.viewport();
-    const {images,bounds}=m.powerGrid, p=m.m.portals.network.samplesPerMile;
-    const c=document.createElement('canvas').getContext('2d')!;
-    c.canvas.width=images.distribution.width; c.canvas.height=images.distribution.height;
-    c.drawImage(images.distribution,0,0);
+    const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true})!;
+    c.canvas.width=m.canvas.width; c.canvas.height=m.canvas.height;
+    m.frame(c,view);
+    drawGridLines(c,m.powerGrid,new Set(['distribution']),view);
     const pixels=c.getImageData(0,0,c.canvas.width,c.canvas.height).data;
+    const coverage=(data:Uint8ClampedArray)=>{
+      let ink=0;
+      for(let i=3;i<data.length;i+=4) if(data[i]>63) ink++;
+      return ink/(data.length/4);
+    };
+    c.resetTransform(); c.clearRect(0,0,c.canvas.width,c.canvas.height); m.frame(c,view);
+    drawGridLines(c,{...m.powerGrid,details:null},new Set(['distribution']),view);
+    const detail=coverage(pixels), enlargedPrint=coverage(c.getImageData(0,0,c.canvas.width,c.canvas.height).data);
     for(let y=Math.ceil(m.h*.3);y<m.h*.7;y+=2) for(let x=Math.ceil(m.w*.3);x<m.w*.7;x+=2){
       const [wx,wy]=m.world(x,y,view), tile=m.cellAt(wx,wy);
-      const col=Math.floor((wx-bounds[0])*p), row=Math.floor((wy-bounds[1])*p);
-      if(pixels[(row*c.canvas.width+col)*4+3]===255 && tile>=0 && !m.hitLabel([x,y]) &&
+      const pixel=(Math.floor(y*m.dpr)*c.canvas.width+Math.floor(x*m.dpr))*4;
+      if(pixels[pixel+3]>190 && pixels[pixel+2]>pixels[pixel]+64 && tile>=0 && !m.hitLabel([x,y]) &&
          document.elementFromPoint(box.left+x,box.top+y)===el) {
-        return {tile:m.m.val(tile,'col')+','+m.m.val(tile,'row'),
+        return {detail,enlargedPrint,tile:m.m.val(tile,'col')+','+m.m.val(tile,'row'),
           position:()=>{const [x,y]=m.screen(wx,wy);return {x,y};}};
       }
     }
     throw Error('No unobstructed visible distribution mark in the viewport');
   });
-  const tile=await mark.evaluate(v=>v.tile);
+  const {tile,detail,enlargedPrint}=await mark.evaluate(v=>({tile:v.tile,detail:v.detail,enlargedPrint:v.enlargedPrint}));
+  expect(enlargedPrint).toBeGreaterThan(.6);
+  expect(detail).toBeGreaterThan(.01);
+  expect(detail).toBeLessThan(.2);
   for (const enabled of [true,false]) {
     if(!enabled) {
       await page.locator('#utility-menu').click();
@@ -624,6 +675,33 @@ test('a click through visible DRPEP artwork selects the same one-mile hex with t
     await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
     expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(tile);
   }
+});
+
+test('the original DRPEP viewer receives the same camera and selected networks, then returns to the atlas', async ({page}) => {
+  await page.setViewportSize({width:1440,height:950});
+  await page.route('https://drpep.sce.com/drpep/**',route=>route.fulfill({
+    contentType:'text/html',body:'<main>SCE test viewer</main>',
+  }));
+  await page.goto('/edison-atlas/#lens=terrain&x=123.411&y=269.659&z=60.000&layers=utility,grid&gridlayers=distribution');
+  await expect(page.locator('#loading')).toBeHidden();
+  await page.getByRole('button',{name:'View SCE’s original map'}).click();
+  const frame=page.locator('iframe[title="Live Southern California Edison DRPEP map"]');
+  await expect(frame.contentFrame().getByText('SCE test viewer')).toBeVisible();
+  const url=new URL((await frame.getAttribute('src'))!);
+  expect(url.origin).toBe('https://drpep.sce.com');
+  const [camera,layers]=url.hash.replace('#widget_6=viewpoint:','').split(',layer_visibility:');
+  const view=JSON.parse(decodeURIComponent(camera));
+  expect(view.targetGeometry.spatialReference.wkid).toBe(3310);
+  expect(view.targetGeometry.x/1609.344).toBeCloseTo(123.411,3);
+  expect(-view.targetGeometry.y/1609.344).toBeCloseTo(269.659,3);
+  expect(view.scale).toBeGreaterThan(50000);
+  expect(view.scale).toBeLessThan(60000);
+  expect(JSON.parse(decodeURIComponent(layers))['widget_6-dataSource_2']).toEqual({
+    'widget_6-dataSource_2-transmissionCircuits':false,'widget_6-dataSource_2-distributionCircuits':true,
+  });
+  await page.getByRole('button',{name:'Close dialog'}).click();
+  await expect(frame).toHaveCount(0);
+  await expect(page.locator('#grid-scale-note')).toContainText('vector lines');
 });
 
 test('Duarte banners and utility symbols retain their map positions through a drag and off-center wheel zoom', async ({page}) => {
@@ -674,16 +752,16 @@ test('Duarte banners and utility symbols retain their map positions through a dr
   expect(wheel.focus).toBeLessThan(1.8/wheel.dpr);
 });
 
-test('the distribution source image stays registered on a landscape phone from fit to maximum zoom', async ({page}) => {
+test('distribution changes from the regional print to thin lines on a landscape phone', async ({page}) => {
   await page.setViewportSize({width:844,height:390});
   await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=58&layers=utility,grid,art&resources=&gridlayers=distribution');
-  await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
+  await expect(page.locator('#grid-scale-note')).toContainText('vector lines');
   const sharedZoom=()=>Number(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('z') ?? 1);
   await page.getByRole('button',{name:'Fit full territory',exact:true}).click();
   await expect.poll(sharedZoom).toBe(1);
   await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
   for(let i=0;i<8;i++) await page.getByRole('button',{name:'Zoom in',exact:true}).click();
-  await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
+  await expect(page.locator('#grid-scale-note')).toContainText('vector lines');
   await expect.poll(sharedZoom).toBe(60);
 });
 
