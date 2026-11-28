@@ -27,7 +27,7 @@ import {
   summary,
 } from "./utility.js";
 import { categories, drawUtilityArt, kinds } from "./utility-art.js";
-import { gridKinds, gridNames, gridScaleNote, loadGridImages } from "./grid-network.js";
+import { gridKinds, gridNames, gridScaleNote, showsRouteAlignments, loadGridImages } from "./grid-network.js";
 import { stationAreas } from "./substations.js";
 import { homeTable, localArea, localRow, localValue } from "./local-lenses.js";
 import { shapeNames } from "./source-areas.js";
@@ -898,7 +898,7 @@ function legend() {
       ["transmission","distribution"].filter(k => map.gridFilters.has(k)).map(k =>
         '<span class="key"><i class="grid-line ' + k + '"></i>' + gridNames[k] + '</span>').join("") +
       (map.gridFilters.has("transmission") && map.gridFilters.has("distribution") ?
-        '<span class="key"><i class="grid-line shared"></i>Both in one mile</span>' : "") +
+        '<span class="key" id="grid-coverage-overlap"><i class="grid-line shared"></i>Both in one mile</span>' : "") +
       '</div><small id="utility-legend-scale">' +
       esc(utilityScaleText()) +
       "</small>" + (map.gridFilters.has("transmission") || map.gridFilters.has("distribution") ?
@@ -950,6 +950,8 @@ function updateGridLegend() {
   const note = $("grid-scale-note");
   if (!note) return;
   updateText(note, gridScaleNote(map.scale, map.powerGrid.tiles));
+  const overlap = $("grid-coverage-overlap");
+  if (overlap) overlap.hidden = showsRouteAlignments(map.scale, map.powerGrid.tiles);
 }
 function drawStatus() {
   if (!map || !map.lens) return;
@@ -1747,7 +1749,8 @@ function snapshot() {
       c.fillText(gridNames[kind],gx+26,h+110);
       gx += 40 + c.measureText(gridNames[kind]).width;
     }
-    if (map.gridFilters.has("transmission") && map.gridFilters.has("distribution")) {
+    if (map.gridFilters.has("transmission") && map.gridFilters.has("distribution") &&
+        !showsRouteAlignments(map.scale, map.powerGrid.tiles)) {
       c.fillStyle = "#b1bbed"; c.fillRect(gx,h+104,14,5);
       c.fillStyle = "#d8e1c9"; c.fillText("Both in one mile",gx+19,h+110);
       gx += c.measureText("Both in one mile").width + 35;
