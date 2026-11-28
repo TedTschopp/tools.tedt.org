@@ -281,6 +281,7 @@ export class CivArt {
         selectedCity: sel,
         cityBadges: this.badges,
         metroYields: true,
+        anchorBanners: true,
         nation: this.nation,
         minBannerPopulation: 0,
       },

@@ -169,7 +169,7 @@ function makeMottleTile(dpr) {
   return cv;
 }
 
-/** Wave marks and mottling over the whole canvas, in screen pixels (same size at every zoom) but anchored to the
+/** Wave marks and mottling over the whole canvas with their origin anchored to the
  *  world. Drawn before the land tiles, so only the water keeps them. Leaves the identity transform set. */
 export function drawOceanTexture(ctx, vp, opts = {}) {
   const { s, dpr } = vp;
@@ -187,17 +187,18 @@ export function drawOceanTexture(ctx, vp, opts = {}) {
     perContext.set(dpr, patterns);
   }
   lastOceanPatterns = patterns;
-  // One pattern pixel = one device pixel; the pattern origin sits at world (0, 0).
+  // The atlas supplies a fixed number of CSS pixels per map unit for the original tile.
+  const k = s / (opts.patternScale ?? s);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const ox = -vp.x0 * s * dpr, oy = -vp.y0 * s * dpr;
   const Rpx = opts.Rpx ?? 20;
   const W = ctx.canvas.width, H = ctx.canvas.height;
-  patterns.mottle.setTransform(new DOMMatrix([1, 0, 0, 1, ox, oy]));
+  patterns.mottle.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy]));
   ctx.fillStyle = patterns.mottle;
   ctx.fillRect(0, 0, W, H);
   // Zoomed far out the marks are as big as a state: keep them quieter there.
   ctx.globalAlpha = Rpx < 6 ? 0.55 : Rpx < 10 ? 0.75 : 1;
-  patterns.waves.setTransform(new DOMMatrix([1, 0, 0, 1, ox, oy]));
+  patterns.waves.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy]));
   ctx.fillStyle = patterns.waves;
   ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = 1;

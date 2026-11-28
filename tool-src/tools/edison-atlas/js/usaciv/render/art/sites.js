@@ -401,7 +401,7 @@ export function prepareCellSet(w, cells) {
 
 const inView = (b, vp, pad) => !(b[2] < vp.x0 - pad || b[0] > vp.x1 + pad || b[3] < vp.y0 - pad || b[1] > vp.y1 + pad);
 
-function hatchPattern(ctx, dpr, s) {
+function hatchPattern(ctx, dpr, density) {
   const p = makePattern(ctx, "site:hatch", 10, dpr, (g, n) => {
     g.strokeStyle = "rgba(120,30,20,.55)";
     g.lineWidth = 1.6;
@@ -412,8 +412,8 @@ function hatchPattern(ctx, dpr, s) {
       g.stroke();
     }
   });
-  // the tile is in css px; the context is in km: scale the pattern so the hatching stays 10 css px apart
-  try { p.setTransform(new DOMMatrix().scale(1 / s)); } catch { /* old browsers: hatching scales with the map */ }
+  // Keep the tile origin and, when supplied, its ground spacing fixed.
+  try { p.setTransform(new DOMMatrix().scale(1 / density)); } catch { /* old browsers: hatching scales with the map */ }
   return p;
 }
 
@@ -429,7 +429,7 @@ export function drawRestricted(ctx, sets, vp, o) {
   ctx.fillStyle = "rgba(150,60,40,.12)";
   for (const st of vis) ctx.fill(st.path);
   if (o.Rpx >= 5) {
-    ctx.fillStyle = hatchPattern(ctx, vp.dpr, s);
+    ctx.fillStyle = hatchPattern(ctx, vp.dpr, o.patternScale ? o.patternScale * vp.dpr : s);
     for (const st of vis) ctx.fill(st.path);
   }
   ctx.lineJoin = "round";

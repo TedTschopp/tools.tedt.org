@@ -14,12 +14,18 @@
 +import { bucketPx, deviceScale, getSprite, drawSprite, makePattern, setPatternTile, wrapDraw, rng, spriteStats } from "./sprites.js";
 @@ -69 +69 @@
 -export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges } = {}) {
-+export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges, pixelRatio } = {}) {
++export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges, pixelRatio, patternScale } = {}) {
 @@ -75 +75,3 @@
 -  const dpr = dev / s || 1;
 +  // Canvas transforms can round the nominal 2x ratio differently at each
 +  // zoom. The atlas supplies the actual display ratio to reuse pattern tiles.
 +  const dpr = pixelRatio ?? (dev / s || 1);
+@@ -78 +80 @@
+-  drawTextures(ctx, cells, w, s, dpr, lod, Rpx);
++  drawTextures(ctx, cells, w, s, dpr, lod, Rpx, patternScale);
+@@ -163 +165 @@
+-function drawTextures(ctx, cells, w, s, dpr, lod, Rpx) {
++function drawTextures(ctx, cells, w, s, dpr, lod, Rpx, patternScale) {
 @@ -165,0 +168 @@
 +  const bounds = visibleBounds(ctx), radius = w.grid.R + 1 / (s * dpr);
 @@ -166,0 +170,5 @@
@@ -28,7 +34,15 @@
 +      if (x + radius < bounds.x0 || y + radius < bounds.y0 ||
 +          x - radius > bounds.x1 || y - radius > bounds.y1) continue;
 +    }
-@@ -240,0 +249,11 @@
+@@ -173,4 +181,3 @@
+-  // Pattern pixels are device pixels at the nearest power-of-two zoom, so brush strokes keep roughly the same
+-  // screen size at every zoom while staying anchored to the ground.
+-  const sb = 2 ** Math.round(Math.log2(s));
+-  const m = new DOMMatrix([1 / (sb * dpr), 0, 0, 1 / (sb * dpr), 0, 0]);
++  // Fix the brush tile's ground spacing across live zoom and the settled repaint.
++  const density = (patternScale ?? 2 ** Math.round(Math.log2(s))) * dpr;
++  const m = new DOMMatrix([1 / density, 0, 0, 1 / density, 0, 0]);
+@@ -240,0 +248,11 @@
 +// Keep only translated copies that can ink this pattern tile. The gutter
 +// includes the stroke cap and a device pixel of antialiasing at any density.
 +function wrapMark(ctx, size, x, y, radius, draw) {
@@ -40,22 +54,22 @@
 +  });
 +}
 +
-@@ -249 +268 @@
+@@ -249 +267 @@
 -      wrapDraw(S, (dx, dy) => {
 +      wrapMark(g, S, x, y, len, (dx, dy) => {
-@@ -262 +281 @@
+@@ -262 +280 @@
 -      wrapDraw(S, (dx, dy) => {
 +      wrapMark(g, S, x, y, rr, (dx, dy) => {
-@@ -305 +324 @@
+@@ -305 +323 @@
 -      wrapDraw(S, (dx, dy) => {
 +      wrapMark(g, S, pts[0][0], pts[0][1], 4 * 9, (dx, dy) => {
-@@ -326 +345 @@
+@@ -326 +344 @@
 -      wrapDraw(S, (dx, dy) => {
 +      wrapMark(g, S, x, y, len, (dx, dy) => {
-@@ -339 +358 @@
+@@ -339 +357 @@
 -      wrapDraw(S, (dx, dy) => {
 +      wrapMark(g, S, x, y, len, (dx, dy) => {
-@@ -350,0 +370,60 @@
+@@ -350,0 +369,60 @@
 +// These are the same authored brush tiles used by drawTextures. Bake them
 +// once in the asset generator and decode them before users start zooming.
 +const textureOpacities = [TEX_ALPHA.far, TEX_ALPHA.mid, TEX_ALPHA.near];
@@ -116,7 +130,7 @@
 +  return ready;
 +}
 +
-@@ -355 +434 @@
+@@ -355 +433 @@
 -    wrapDraw(S, (dx, dy) => {
 +    wrapMark(g, S, x, y, rr, (dx, dy) => {
 --- a/render/art/water.js
@@ -126,7 +140,10 @@
 +const oceanTiles = new Map();
 +const oceanPatterns = new WeakMap();
 +let lastOceanPatterns = null;
-@@ -174,7 +176,14 @@
+@@ -170 +172 @@
+-/** Wave marks and mottling over the whole canvas, in screen pixels (same size at every zoom) but anchored to the
++/** Wave marks and mottling over the whole canvas with their origin anchored to the
+@@ -174,8 +176,16 @@
 -  if (!patterns || patterns.dpr !== dpr || patterns.ctx !== ctx) {
 -    patterns = {
 -      ctx, dpr,
@@ -134,6 +151,7 @@
 -      mottle: ctx.createPattern(makeMottleTile(dpr), "repeat"),
 -    };
 -  }
+-  // One pattern pixel = one device pixel; the pattern origin sits at world (0, 0).
 +  let perContext = oceanPatterns.get(ctx);
 +  if (!perContext) oceanPatterns.set(ctx, (perContext = new Map()));
 +  let patterns = perContext.get(dpr);
@@ -148,7 +166,33 @@
 +    perContext.set(dpr, patterns);
 +  }
 +  lastOceanPatterns = patterns;
-@@ -322 +331,2 @@
++  // The atlas supplies a fixed number of CSS pixels per map unit for the original tile.
++  const k = s / (opts.patternScale ?? s);
+@@ -186 +196 @@
+-  patterns.mottle.setTransform(new DOMMatrix([1, 0, 0, 1, ox, oy]));
++  patterns.mottle.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy]));
+@@ -191 +201 @@
+-  patterns.waves.setTransform(new DOMMatrix([1, 0, 0, 1, ox, oy]));
++  patterns.waves.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy]));
+@@ -322 +332,2 @@
 -    if (patterns && patterns.ctx === ctx) {
 +    const patterns = lastOceanPatterns;
 +    if (patterns?.ctx === ctx) {
+--- a/render/banners.js
++++ b/render/banners.js
+@@ -627 +627 @@
+-      if (sx >= bx0 - 24 && sx <= bx1 + 24 && bx1 - bx0 > width + 16) {
++      if (!state.anchorBanners && sx >= bx0 - 24 && sx <= bx1 + 24 && bx1 - bx0 > width + 16) {
+--- a/render/art/sites.js
++++ b/render/art/sites.js
+@@ -404 +404 @@
+-function hatchPattern(ctx, dpr, s) {
++function hatchPattern(ctx, dpr, density) {
+@@ -415,2 +415,2 @@
+-  // the tile is in css px; the context is in km: scale the pattern so the hatching stays 10 css px apart
+-  try { p.setTransform(new DOMMatrix().scale(1 / s)); } catch { /* old browsers: hatching scales with the map */ }
++  // Keep the tile origin and, when supplied, its ground spacing fixed.
++  try { p.setTransform(new DOMMatrix().scale(1 / density)); } catch { /* old browsers: hatching scales with the map */ }
+@@ -432 +432 @@
+-    ctx.fillStyle = hatchPattern(ctx, vp.dpr, s);
++    ctx.fillStyle = hatchPattern(ctx, vp.dpr, o.patternScale ? o.patternScale * vp.dpr : s);

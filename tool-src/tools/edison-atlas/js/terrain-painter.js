@@ -1668,7 +1668,7 @@
   var C = parseHex;
   var WARM = [255, 241, 196];
   var COOL = [38, 52, 86];
-  function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges, pixelRatio } = {}) {
+  function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges, pixelRatio, patternScale } = {}) {
     const R2 = w.grid.R;
     s = s ?? Rpx / R2;
     Rpx = Rpx ?? R2 * s;
@@ -1677,7 +1677,7 @@
     const dpr = pixelRatio ?? (dev / s || 1);
     const upx = bucketPx(R2 * dev, { min: 6, max: 256 });
     ctx.save();
-    drawTextures(ctx, cells, w, s, dpr, lod, Rpx);
+    drawTextures(ctx, cells, w, s, dpr, lod, Rpx, patternScale);
     drawFields(ctx, cells, w, s, dpr, lod, Rpx);
     const ground = [], upright = [];
     bridges = bridges ?? !(Array.isArray(cells) && cells.length === 1);
@@ -1757,7 +1757,7 @@
         return "grass";
     }
   }
-  function drawTextures(ctx, cells, w, s, dpr, lod, Rpx) {
+  function drawTextures(ctx, cells, w, s, dpr, lod, Rpx, patternScale) {
     const owner = w.raw.owner;
     const groups = /* @__PURE__ */ new Map();
     const bounds = visibleBounds(ctx), radius = w.grid.R + 1 / (s * dpr);
@@ -1772,8 +1772,8 @@
       if (!list) groups.set(key, list = []);
       list.push(i);
     }
-    const sb = 2 ** Math.round(Math.log2(s));
-    const m = new DOMMatrix([1 / (sb * dpr), 0, 0, 1 / (sb * dpr), 0, 0]);
+    const density = (patternScale ?? 2 ** Math.round(Math.log2(s))) * dpr;
+    const m = new DOMMatrix([1 / density, 0, 0, 1 / density, 0, 0]);
     const base = TEX_ALPHA[lod] ?? 1;
     for (const [key, list] of groups) {
       const [fam, f] = key.split("|");
@@ -3987,7 +3987,7 @@
     const Rpx = R * scale;
     ctx.save();
     ctx.scale(UNIT, UNIT);
-    drawTerrainGlyphs(ctx, cells, world, { Rpx, s: scale * UNIT, pixelRatio });
+    drawTerrainGlyphs(ctx, cells, world, { Rpx, s: scale * UNIT, pixelRatio, patternScale: 20 * UNIT });
     if (water && cells.some((j) => world.water[j])) {
       drawWaterGlyphs(ctx, cells, world, { Rpx, s: scale * UNIT });
     }

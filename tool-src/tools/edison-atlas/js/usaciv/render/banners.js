@@ -624,7 +624,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       x = Math.round(sx - width / 2);
       // A city near the screen edge keeps its whole plate on screen; the pointer still aims at the city.
       ptr = null;
-      if (sx >= bx0 - 24 && sx <= bx1 + 24 && bx1 - bx0 > width + 16) {
+      if (!state.anchorBanners && sx >= bx0 - 24 && sx <= bx1 + 24 && bx1 - bx0 > width + 16) {
         const cx = Math.max(bx0 + EDGE, Math.min(bx1 - EDGE - width, x));
         if (cx !== x) {
           x = cx;

@@ -4,7 +4,7 @@ import { CivArt, drawSites } from "./civart.js";
 import { TerrainRaster } from "./terrain-raster.js";
 import { UtilityLayer } from "./utility.js";
 import { drawSubstations } from "./substations.js";
-import { gridKinds, drawGridLines, drawGridView } from "./grid-network.js";
+import { gridKinds, drawGridLines, drawMapImage } from "./grid-network.js";
 import { SourceAreas } from "./source-areas.js";
 import {
   drawRoads,
@@ -277,12 +277,12 @@ export class HexMap {
       // Back/forward navigation can keep the DOM alive. Release private
       // backing stores now and rebuild from the saved camera when restored.
       for (const ink of [this.landscapeInk, this.nextLandscapeInk, this.landInk,
-                         this.patchInk, this.previewInk]) {
+                         this.patchInk, this.previewInk, this.annotationInk]) {
         if (ink) ink.canvas.width = ink.canvas.height = 0;
       }
       this.landscape = this.zoomPreview = null;
-      if (this.powerGrid.canvas) this.powerGrid.canvas.width = this.powerGrid.canvas.height = 0;
-      this.powerGrid.frame = null;
+      clearTimeout(this.motionTimer);
+      this.movingScale = this.labelLayout = null;
     });
     window.addEventListener("pageshow", e => { if (e.persisted) this.queue(); });
   }
@@ -290,6 +290,7 @@ export class HexMap {
     const rect = this.canvas.parentElement.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const prev = this.base;
+    if (this.w !== rect.width || this.h !== rect.height) this.labelLayout = null;
     this.w = rect.width;
     this.h = rect.height;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -324,17 +325,20 @@ export class HexMap {
   get scale() {
     return this.base * this.z;
   }
-  screen(x, y) {
-    return [
-      (x - this.x) * this.scale + this.w / 2,
-      (y - this.y) * this.scale + this.h / 2,
-    ];
+  screen(x, y, view = this.viewport()) {
+    return [(x - view.x0) * view.s, (y - view.y0) * view.s];
   }
-  world(x, y) {
-    return [
-      (x - this.w / 2) / this.scale + this.x,
-      (y - this.h / 2) / this.scale + this.y,
-    ];
+  world(x, y, view = this.viewport()) {
+    return [view.x0 + x / view.s, view.y0 + y / view.s];
+  }
+  cameraMotion() {
+    this.movingScale ??= this.scale;
+    clearTimeout(this.motionTimer);
+    this.motionTimer = setTimeout(() => {
+      if (this.recentMoves.size) return;
+      this.movingScale = null;
+      this.queue();
+    }, 110);
   }
   clipCamera() {
     const [x0, y0, x1, y1] = this.fitBounds;
@@ -342,6 +346,8 @@ export class HexMap {
     this.y = clamp(this.y, y0 - 55, y1 + 55);
   }
   fit(notify = true) {
+    clearTimeout(this.motionTimer);
+    this.movingScale = null;
     const b = this.fitBounds;
     this.x = (b[0] + b[2]) / 2;
     this.y = this.homeY;
@@ -351,6 +357,8 @@ export class HexMap {
     if (notify) this.onView?.();
   }
   go(x, y, zoom) {
+    clearTimeout(this.motionTimer);
+    this.movingScale = null;
     this.x = x;
     this.y = y;
     this.z = clamp(zoom, 0.7, 60);
@@ -360,7 +368,9 @@ export class HexMap {
     this.onView?.();
   }
   zoom(factor, sx = this.w / 2, sy = this.h / 2) {
-    const [x, y] = this.world(sx, sy);
+    this.cameraMotion();
+    const x = this.x + (sx - this.w / 2) / this.scale;
+    const y = this.y + (sy - this.h / 2) / this.scale;
     this.z = clamp(this.z * factor, 0.7, 60);
     this.x = x - (sx - this.w / 2) / this.scale;
     this.y = y - (sy - this.h / 2) / this.scale;
@@ -369,17 +379,9 @@ export class HexMap {
     this.queue();
     this.onView?.();
   }
-  frame(c) {
-    const d = this.dpr,
-      s = this.scale;
-    c.setTransform(
-      d * s,
-      0,
-      0,
-      d * s,
-      d * (this.w / 2 - this.x * s),
-      d * (this.h / 2 - this.y * s),
-    );
+  frame(c, view = this.viewport()) {
+    const px = view.s * view.dpr;
+    c.setTransform(px, 0, 0, px, -view.x0 * px, -view.y0 * px);
   }
   normal(c) {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -454,9 +456,12 @@ export class HexMap {
     this.queue();
   }
   viewport() {
-    const [x0, y0] = this.world(0, 0),
-      [x1, y1] = this.world(this.w, this.h);
-    return { x0, y0, x1, y1, s: this.scale, dpr: this.dpr };
+    // Snap the displayed origin once. Terrain, marks, hit tests and selection
+    // all use this same origin; the logical gesture camera stays continuous.
+    const s = this.scale, dpr = this.dpr, px = s * dpr;
+    const x0 = Math.round((this.x - this.w / (2 * s)) * px) / px;
+    const y0 = Math.round((this.y - this.h / (2 * s)) * px) / px;
+    return { x0, y0, x1: x0 + this.w / s, y1: y0 + this.h / s, s, dpr };
   }
   visible({ x0, y0, x1, y1 } = this.viewport()) {
     const margin = 1.4;
@@ -498,17 +503,19 @@ export class HexMap {
     const c = this.ctx,
       view = this.viewport();
     this.drawLandscape(c, view, exact);
-    if (this.opts.utility) drawGridView(c, this.powerGrid, this.gridFilters, view, this.boundary);
-    this.normal(c);
-    this.labels = [];
-    this.drawLabels(c);
-    this.highlights();
+    if (this.opts.utility) {
+      this.frame(c, view);
+      drawGridLines(c, this.powerGrid, this.gridFilters, view);
+    }
+    this.drawAnnotations(c, view, exact);
+    this.presentedView = view;
+    this.highlights(view);
     this.drawMini();
     this.onDraw?.();
   }
   drawLandscape(screen, view, exact) {
     // Cache the static geography with a pan margin, as in the USACiv renderer.
-    // Labels and hit targets are laid out against the live camera on every frame.
+    // Annotations and their hit targets share the display transform below.
     // A new camera, layer or exact PNG render supersedes every pending patch.
     this.renderRevision++;
     const { width, height } = screen.canvas;
@@ -575,26 +582,17 @@ export class HexMap {
       if (previewOut) this.drawZoomBackdrop(screen, view, key);
       this.refineTimer = setTimeout(() => this.refineLandscape(view, key), 120);
     }
-    if (this.landscape.s === view.s) {
-      // Keep native pixels sharp on a fractional pan. Labels and hit testing use
-      // the unrounded camera. A synchronous draw for PNG uses its exact origin.
-      left = Math.round(left);
-      top = Math.round(top);
-    }
     if (this.landscape.s === view.s) this.queueZoomBackdrop(view, key);
-    const sourceScale = this.landscape.s / view.s;
+    // Paint only the common part of the two extents, including a zoom-out
+    // against a cache edge. Both rectangles represent exactly the same ground.
+    const image = this.landscapeInk.canvas;
+    const k = view.s / this.landscape.s;
+    const sx = Math.max(left, 0), sy = Math.max(top, 0);
+    const sw = Math.min(image.width, left + width / k) - sx;
+    const sh = Math.min(image.height, top + height / k) - sy;
     screen.resetTransform();
-    screen.drawImage(
-      this.landscapeInk.canvas,
-      left,
-      top,
-      width * sourceScale,
-      height * sourceScale,
-      0,
-      0,
-      width,
-      height,
-    );
+    if (sw > 0 && sh > 0)
+      screen.drawImage(image, sx, sy, sw, sh, (sx - left)*k, (sy - top)*k, sw*k, sh*k);
   }
   queueZoomBackdrop(view, key) {
     // Prepaint enough geography for a button zoom about any point on screen.
@@ -755,38 +753,17 @@ export class HexMap {
     this.draw(false);
   }
   drawRelief(c, view) {
-    const image = this.m.image,
-      b = this.m.meta.backdrop;
-    const dx = (b[2] - b[0]) / image.width,
-      dy = (b[3] - b[1]) / image.height;
-    // Submit only the source pixels sampled by this patch. Include neighboring
-    // texels so interpolation at the edge matches drawing the whole image.
-    const x = Math.max(0, Math.floor((view.x0 - b[0]) / dx) - 2);
-    const y = Math.max(0, Math.floor((view.y0 - b[1]) / dy) - 2);
-    const w = Math.min(image.width, Math.ceil((view.x1 - b[0]) / dx) + 2) - x;
-    const h = Math.min(image.height, Math.ceil((view.y1 - b[1]) / dy) + 2) - y;
-    if (w > 0 && h > 0)
-      c.drawImage(
-        image,
-        x,
-        y,
-        w,
-        h,
-        b[0] + x * dx,
-        b[1] + y * dy,
-        w * dx,
-        h * dy,
-      );
+    drawMapImage(c, this.m.image, this.m.meta.backdrop, view);
   }
   paintLandscape(c, view) {
-    const { s, dpr, x0, y0, x1, y1 } = view,
+    const { s, x0, y0, x1, y1 } = view,
       Rpx = s * R;
     const terrain = this.lens.id === "terrain",
       nativeArt = terrain && this.opts.art && Rpx >= GLYPHS_MIN_RPX;
     c.resetTransform();
     c.fillStyle = "#dad6bf";
     c.fillRect(0, 0, c.canvas.width, c.canvas.height);
-    c.setTransform(dpr * s, 0, 0, dpr * s, -x0 * dpr * s, -y0 * dpr * s);
+    this.frame(c, view);
     this.drawRelief(c, view);
     let contours;
     if (s > 8 || this.opts.contours) {
@@ -822,7 +799,7 @@ export class HexMap {
         if (nativeArt) {
           c.save();
           c.clip(this.lakes, "evenodd");
-          drawOceanTexture(c, view, { Rpx });
+          drawOceanTexture(c, view, { Rpx, patternScale: 12 });
           c.restore();
           stroke(this.lakes, "#a3d2d6", 1.3);
         }
@@ -840,7 +817,7 @@ export class HexMap {
     }
     if (this.opts.restricted) {
       c.save();
-      drawRestricted(c, this.accessLand, view, { Rpx: Math.max(5, Rpx) });
+      drawRestricted(c, this.accessLand, view, { Rpx: Math.max(5, Rpx), patternScale: 12 });
       c.restore();
     }
     if (this.opts.counties)
@@ -977,9 +954,63 @@ export class HexMap {
         c.strokeStyle = color;
         c.stroke(this.ocean);
       }
-      drawOceanTexture(c, view, { Rpx: R * view.s });
+      drawOceanTexture(c, view, { Rpx: R * view.s, patternScale: 12 });
     }
     c.restore();
+  }
+  drawAnnotations(c, view, exact) {
+    // Keep one label layout in world coordinates for the gesture. Its margin
+    // brings in new places during a pan without pinning plates to the window.
+    // A long zoom-out exposes a wider region. Start a new sheet at display
+    // scale before a single gesture can allocate a territory-sized bitmap.
+    if (this.movingScale > view.s * 1.8) this.movingScale = view.s;
+    const scale = exact ? view.s : (this.movingScale ?? view.s);
+    const state = [this.lens, this.place, this.landmark, this.stationSelection, this.utility.selection,
+      this.opts.places, this.opts.parks, this.opts.landmarks, this.opts.utility, this.opts.art,
+      ...gridKinds.map(kind => this.gridFilters.has(kind)), ...this.utility.filters];
+    let layout = this.labelLayout;
+    if (!layout || layout.s !== scale || layout.dpr !== view.dpr || !coversView(layout, view) ||
+        state.length !== layout.state.length || state.some((value,i) => value !== layout.state[i])) {
+      const px = scale * view.dpr;
+      const pad = Math.ceil(128 * view.dpr);
+      const x0 = (Math.round(view.x0 * px) - pad) / px;
+      const y0 = (Math.round(view.y0 * px) - pad) / px;
+      const width = Math.ceil((view.x1-view.x0) * px) + 2 * pad;
+      const height = Math.ceil((view.y1-view.y0) * px) + 2 * pad;
+      layout = { s:scale, dpr:view.dpr, state, x0, y0, x1:x0+width/px, y1:y0+height/px };
+      this.annotationInk ??= document.createElement("canvas").getContext("2d");
+      const ink = this.annotationInk;
+      if (ink.canvas.width !== width) ink.canvas.width = width;
+      if (ink.canvas.height !== height) ink.canvas.height = height;
+      ink.resetTransform();
+      ink.clearRect(0, 0, width, height);
+      this.normal(ink);
+      const labels = Object.create(this, {
+        scale: { value: scale },
+        w: { value: width / view.dpr }, h: { value: height / view.dpr },
+        screen: { value: (x, y) => [(x - x0) * scale, (y - y0) * scale] },
+      });
+      labels.labels = [];
+      ink.save();
+      labels.drawLabels(ink);
+      ink.restore();
+      this.stationAreas = labels.stationAreas;
+      layout.hits = labels.labels;
+      layout.bounds = [layout.x0, layout.y0, layout.x1, layout.y1];
+      this.labelLayout = layout;
+    }
+    this.frame(c, view);
+    drawMapImage(c, this.annotationInk.canvas, layout.bounds, view);
+    this.normal(c);
+    const k = view.s / scale;
+    const [ox, oy] = this.screen(layout.x0, layout.y0, view);
+    this.labels = [];
+    for (const hit of layout.hits) {
+      const x0 = ox + k*hit.x0, x1 = ox + k*hit.x1;
+      const y0 = oy + k*hit.y0, y1 = oy + k*hit.y1;
+      if (x1 >= 0 && x0 < this.w && y1 >= 0 && y0 < this.h)
+        this.labels.push({...hit, x0, x1, y0, y1});
+    }
   }
   drawLabels(c) {
     const s = this.scale;
@@ -1048,11 +1079,12 @@ export class HexMap {
       c.restore();
     }
   }
-  highlights() {
+  highlights(view = this.viewport()) {
+    if (this.pending) return;
     const c = this.ink;
     this.normal(c);
     c.clearRect(0, 0, this.w, this.h);
-    this.frame(c);
+    this.frame(c, view);
     this.sourceAreas.highlight(c, this);
     const activeArea =
       this.opts.utility && (this.utilityHover || this.stationSelection || this.utility.selection?.area);
@@ -1138,7 +1170,7 @@ export class HexMap {
       base.fillStyle = "#819678";
       base.fill(this.boundary, "evenodd");
       if (transmission || distribution)
-        drawGridLines(base, this.powerGrid, this.gridFilters, s / this.dpr, this.boundary);
+        drawGridLines(base, this.powerGrid, this.gridFilters, {x0: -ox/s, y0: -oy/s, x1: (w-ox)/s, y1: (h-oy)/s});
       base.strokeStyle = "#627e60";
       base.lineWidth = 0.65 * this.dpr / s;
       base.stroke(this.boundary);
@@ -1157,12 +1189,12 @@ export class HexMap {
     const b = this.overlay.getBoundingClientRect();
     return [e.clientX - b.left, e.clientY - b.top];
   }
-  hitLabel(pos) {
+  hitLabel(pos, view = this.presentedView ?? this.viewport()) {
     return (
       this.labels.find(
         (l) =>
           pos[0] >= l.x0 && pos[0] <= l.x1 && pos[1] >= l.y0 && pos[1] <= l.y1,
-      ) || this.sourceAreas.pick(this, ...this.world(...pos))
+      ) || this.sourceAreas.pick(this, ...this.world(...pos, view))
     );
   }
   events() {
@@ -1205,7 +1237,9 @@ export class HexMap {
             b = Math.hypot(pos[0] - other[0], pos[1] - other[1]);
           const oldMid = [(old[0] + other[0]) / 2, (old[1] + other[1]) / 2],
             newMid = [(pos[0] + other[0]) / 2, (pos[1] + other[1]) / 2];
-          const ground = this.world(...oldMid);
+          this.cameraMotion();
+          const ground = [this.x + (oldMid[0] - this.w / 2) / this.scale,
+                          this.y + (oldMid[1] - this.h / 2) / this.scale];
           if (a > 1) this.z = clamp((this.z * b) / a, 0.7, 60);
           this.x = ground[0] - (newMid[0] - this.w / 2) / this.scale;
           this.y = ground[1] - (newMid[1] - this.h / 2) / this.scale;
@@ -1222,6 +1256,7 @@ export class HexMap {
           )
             this.pointerStart.drag = true;
           if (this.pointerStart.drag) {
+            this.cameraMotion();
             this.x -= (pos[0] - old[0]) / this.scale;
             this.y -= (pos[1] - old[1]) / this.scale;
             this.atHome = false;
@@ -1234,7 +1269,7 @@ export class HexMap {
         this.recentMoves.set(e.pointerId, pos);
         return;
       }
-      const i = this.cellAt(...this.world(...pos));
+      const i = this.cellAt(...this.world(...pos, this.presentedView));
       const label = this.hitLabel(pos);
       this.utilityHover = ["utility", "substation"].includes(label?.kind) ? label.p : null;
       this.sourceAreas.hover = label?.kind === "source" ? label : null;
@@ -1253,10 +1288,11 @@ export class HexMap {
         !this.pointerStart.drag
       ) {
         const label = this.hitLabel(pos);
-        const cell = this.cellAt(...this.world(...pos));
+        const cell = this.cellAt(...this.world(...pos, this.presentedView));
         this.onPick?.(cell, label);
       }
       if (!this.recentMoves.size) {
+        if (this.pointerStart?.drag) this.cameraMotion();
         this.pointerStart = null;
         el.classList.remove("dragging");
       }

@@ -27,7 +27,7 @@ import {
   summary,
 } from "./utility.js";
 import { categories, drawUtilityArt, kinds } from "./utility-art.js";
-import { gridKinds, gridNames, gridScaleNote, showsRouteAlignments, loadGridImages } from "./grid-network.js";
+import { gridKinds, gridNames, gridScaleNote, gridColors, loadGridImages } from "./grid-network.js";
 import { stationAreas } from "./substations.js";
 import { homeTable, localArea, localRow, localValue } from "./local-lenses.js";
 import { shapeNames } from "./source-areas.js";
@@ -897,12 +897,10 @@ function legend() {
       (map.gridFilters.has("substations") ? '<span class="key"><canvas width="34" height="34" data-key="substation" aria-hidden="true"></canvas>Substations · 12 mi</span>' : "") +
       ["transmission","distribution"].filter(k => map.gridFilters.has(k)).map(k =>
         '<span class="key"><i class="grid-line ' + k + '"></i>' + gridNames[k] + '</span>').join("") +
-      (map.gridFilters.has("transmission") && map.gridFilters.has("distribution") ?
-        '<span class="key" id="grid-coverage-overlap"><i class="grid-line shared"></i>Both in one mile</span>' : "") +
       '</div><small id="utility-legend-scale">' +
       esc(utilityScaleText()) +
       "</small>" + (map.gridFilters.has("transmission") || map.gridFilters.has("distribution") ?
-        '<small id="grid-scale-note">' + gridScaleNote(map.scale, map.powerGrid.tiles, map.gridFilters) + '</small>' : "") + "</div>"
+        '<small id="grid-scale-note">' + gridScaleNote + '</small>' : "") + "</div>"
     : "";
   const shapeLayer = map.sourceAreas.layer(l);
   const switcher = shapeLayer
@@ -941,17 +939,9 @@ function legend() {
     c.scale(2, 2);
     drawUtilityArt(c, canvas.dataset.key, 8.5, 8.5, 16, false, false);
   }
-  updateGridLegend();
 }
 function updateText(element, value) {
   if (element && element.textContent !== value) element.textContent = value;
-}
-function updateGridLegend() {
-  const note = $("grid-scale-note");
-  if (!note) return;
-  updateText(note, gridScaleNote(map.scale, map.powerGrid.tiles, map.gridFilters));
-  const overlap = $("grid-coverage-overlap");
-  if (overlap) overlap.hidden = showsRouteAlignments(map.scale, map.powerGrid.tiles);
 }
 function drawStatus() {
   if (!map || !map.lens) return;
@@ -962,7 +952,6 @@ function drawStatus() {
   updateText($("geography-status"), reading);
   const scope = $("utility-legend-scale");
   if (scope) updateText(scope, utilityScaleText());
-  updateGridLegend();
   const terrainNote = $("legend").querySelector(".legend-note");
   if (map.lens.id === "terrain" && terrainNote)
     updateText(
@@ -1742,20 +1731,16 @@ function snapshot() {
     let gx = 15;
     for (const kind of ["transmission", "distribution"].filter(k => map.gridFilters.has(k))) {
       c.save();
-      c.strokeStyle = kind === "transmission" ? "#e8a0bd" : "#80d6ce";
-      c.lineWidth = 2;
-      c.beginPath(); c.moveTo(gx,h+107); c.lineTo(gx+21,h+107); c.stroke();
+      const colors = gridColors[kind], step = 22 / colors.length;
+      colors.forEach((color, i) => {
+        c.fillStyle = color;
+        c.fillRect(gx + i * step, h + 105, step, 4);
+      });
       c.restore();
       c.fillText(gridNames[kind],gx+26,h+110);
       gx += 40 + c.measureText(gridNames[kind]).width;
     }
-    if (map.gridFilters.has("transmission") && map.gridFilters.has("distribution") &&
-        !showsRouteAlignments(map.scale, map.powerGrid.tiles)) {
-      c.fillStyle = "#b1bbed"; c.fillRect(gx,h+104,14,5);
-      c.fillStyle = "#d8e1c9"; c.fillText("Both in one mile",gx+19,h+110);
-      gx += c.measureText("Both in one mile").width + 35;
-    }
-    if (gx > 15) c.fillText(gridScaleNote(map.scale, map.powerGrid.tiles, map.gridFilters),gx,h+110,w-gx-15);
+    if (gx > 15) c.fillText(gridScaleNote,gx,h+110,w-gx-15);
   }
   c.strokeStyle = "#fbf7df";
   c.lineWidth = 1.5;
