@@ -264,11 +264,20 @@ def check():
         source_render = json.loads((RAW / f"drpep/grid-{kind}-route-image.json").read_bytes())
         publisher_ink = np.array(Image.open(BytesIO(b64decode(source_render["alpha"])))) > 0
         assert np.array_equal(publisher_ink, masks[kind] > 0)
+        symbols = network["ink"][kind]
+        ids, stamps = symbols["cells"][::2], symbols["cells"][1::2]
+        assert np.array_equal(ids, np.flatnonzero(publisher_ink))
+        assert min(stamps) == 0 and max(stamps) < len(symbols["glyphs"])
+        points = (network["ink"]["divisions"] + 1) ** 2
+        assert symbols["glyphs"][0] == [] and any(symbols["glyphs"][1:])
+        for glyph in symbols["glyphs"]:
+            assert all(0 <= mark // points < mark % points < points for mark in glyph)
     both = np.array(Image.open(BytesIO(b64decode(network["images"]["both"]))))
     assert np.array_equal(both[:,:,3], np.maximum(masks["transmission"],masks["distribution"]))
     shared = (masks["transmission"]>0) & (masks["distribution"]>0)
     assert shared.any() and np.all(both[shared,:3] == [45,54,112])
     print("PASS · both SCE route images registered in California Albers, complete record batches, 48 independent geographic checks")
+    print("PASS · every covered transmission and distribution mile has a registered line symbol or dot")
     assert counts["sourceCount"] == 884 and sum(r["count"] for r in counts["areas"]) == counts["included"]
     assert sum(r[local["fields"]["substations"]["index"]] for r in powers["rows"]) == counts["included"]
     assert np.all((col["portalFire3"] >= 0) & (col["portalFire3"] <= 10000))

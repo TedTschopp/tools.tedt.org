@@ -28,6 +28,7 @@ from geography import (
     territory,
     write_json,
 )
+from grid_ink import route_ink
 from grid_network import route_images
 from local_sources import build_local, write_source_layers
 from planning import cooling_centers, planning_fields
@@ -131,6 +132,7 @@ def main():
     )
     portals = sce_reports()
     portals["network"] = route_images()
+    portals["network"]["ink"] = route_ink()
     add_substations(portals, local)
     portals["cooling"], local_columns["sceCooling"] = cooling_centers(
         local, polygons, col, row
