@@ -1588,6 +1588,11 @@ details p {
     padding-block: 3px;
   }
 }
+@media (orientation: landscape) and (max-height: 500px) {
+  .locator {
+    right: 70px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;

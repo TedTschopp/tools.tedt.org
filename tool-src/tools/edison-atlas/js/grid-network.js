@@ -2,7 +2,7 @@ export const gridKinds = ["substations", "transmission", "distribution"];
 export const gridNames = {substations:"Substations", transmission:"Transmission", distribution:"Distribution"};
 const kinds = ["transmission", "distribution"];
 const colors = {transmission:"#803758", distribution:"#126464", branches:"#287975"};
-const branchScale = 24; // CSS pixels across a one-mile hex
+const branchScale = 20; // CSS pixels across a one-mile hex
 
 export function showsRouteAlignments(scale, tiles) {
   return Boolean(tiles) && scale >= 3;

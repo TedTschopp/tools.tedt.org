@@ -659,7 +659,7 @@ test('a close-up distribution branch appears at the detail zoom and clicks throu
     const hasBranch: boolean[] = [];
     const stroke = CanvasRenderingContext2D.prototype.stroke;
     try {
-      for (const scale of [23.9,24.1,38]) {
+      for (const scale of [19.9,20.1,38]) {
         let painted = false;
         CanvasRenderingContext2D.prototype.stroke = function(...args: any[]) {
           if (this.canvas === m.powerGrid.canvas && this.strokeStyle === '#287975') painted = true;
@@ -710,4 +710,17 @@ test('a close-up distribution branch appears at the detail zoom and clicks throu
   await page.locator('#map').click({position:await position()});
   await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
   expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(control.tile);
+});
+
+test('a phone in landscape can zoom far enough to see the shorter distribution lines', async ({page}) => {
+  await page.setViewportSize({width:844,height:390});
+  await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=58&layers=utility,grid,art&resources=&gridlayers=distribution');
+  await expect(page.locator('#grid-scale-note')).toContainText('shorter distribution branches shown');
+  await page.getByRole('button', {name:'Fit full territory', exact:true}).click();
+  await expect(page.locator('#grid-scale-note')).toContainText('1 mile per pixel');
+  const note = page.locator('#grid-scale-note');
+  // Eight 1.7× button steps reach the maximum from the fit view.
+  for (let i=0; i<8; i++)
+    await page.getByRole('button', {name:'Zoom in', exact:true}).click();
+  await expect(note).toContainText('shorter distribution branches shown');
 });
