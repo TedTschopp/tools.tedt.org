@@ -1086,11 +1086,16 @@ dialog[data-view="publisher-grid"] #dialog-body {
   min-height: 0;
   padding: 0;
 }
-.publisher-tab {
-  align-self: flex-end;
-  margin: 4px 16px;
+.publisher-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
   font-size: 13px;
 }
+.publisher-controls button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.publisher-controls a { margin-left: auto; }
 .grid-source-link {
   display: block;
   padding: 0;

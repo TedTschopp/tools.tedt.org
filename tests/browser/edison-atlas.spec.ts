@@ -677,12 +677,12 @@ test('the shared Covina view shows individual lines and a click through one sele
   }
 });
 
-test('the original DRPEP viewer receives the same camera and selected networks, then returns to the atlas', async ({page}) => {
+test('the original DRPEP viewer keeps the center and offers the published visibility scale of each network', async ({page}) => {
   await page.setViewportSize({width:1440,height:950});
   await page.route('https://drpep.sce.com/drpep/**',route=>route.fulfill({
     contentType:'text/html',body:'<main>SCE test viewer</main>',
   }));
-  await page.goto('/edison-atlas/#lens=terrain&x=123.411&y=269.659&z=60.000&layers=utility,grid&gridlayers=distribution');
+  await page.goto('/edison-atlas/#lens=terrain&x=123.411&y=269.659&z=60.000&layers=utility,grid&gridlayers=transmission,distribution');
   await expect(page.locator('#loading')).toBeHidden();
   await page.getByRole('button',{name:'View SCE’s original map'}).click();
   const frame=page.locator('iframe[title="Live Southern California Edison DRPEP map"]');
@@ -694,11 +694,16 @@ test('the original DRPEP viewer receives the same camera and selected networks, 
   expect(view.targetGeometry.spatialReference.wkid).toBe(3310);
   expect(view.targetGeometry.x/1609.344).toBeCloseTo(123.411,3);
   expect(-view.targetGeometry.y/1609.344).toBeCloseTo(269.659,3);
-  expect(view.scale).toBeGreaterThan(50000);
-  expect(view.scale).toBeLessThan(60000);
+  expect(view.scale).toBe(38000);
   expect(JSON.parse(decodeURIComponent(layers))['widget_6-dataSource_2']).toEqual({
-    'widget_6-dataSource_2-transmissionCircuits':false,'widget_6-dataSource_2-distributionCircuits':true,
+    'widget_6-dataSource_2-transmissionCircuits':true,'widget_6-dataSource_2-distributionCircuits':true,
   });
+  await page.getByRole('button',{name:'Transmission overview'}).click();
+  await expect(page.getByRole('button',{name:'Transmission overview'})).toHaveAttribute('aria-pressed','true');
+  const next=new URL((await frame.getAttribute('src'))!);
+  const other=JSON.parse(decodeURIComponent(next.hash.replace('#widget_6=viewpoint:','').split(',layer_visibility:')[0]));
+  expect(other.targetGeometry).toEqual(view.targetGeometry);
+  expect(other.scale).toBe(330000);
   await page.getByRole('button',{name:'Close dialog'}).click();
   await expect(frame).toHaveCount(0);
   await expect(page.locator('#grid-scale-note')).toContainText('vector lines');

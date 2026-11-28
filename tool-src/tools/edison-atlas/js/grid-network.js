@@ -22,10 +22,23 @@ export function gridScaleNote(scale, grid) {
   return "SCE DRPEP · regional images and vector lines";
 }
 
-export function originalGridView(map) {
+export function originalGridNetwork(map) {
+  if (!map.opts.utility) return null;
+  const transmission = map.gridFilters.has("transmission");
+  if (map.gridFilters.has("distribution") && (!transmission || 63360 * 96 / map.scale < 320000))
+    return "distribution";
+  return transmission ? "transmission" : null;
+}
+
+export function originalGridView(map, kind = originalGridNetwork(map)) {
   // widget_6 is the Map widget in SCE's published Experience Builder app.
+  // Its distribution layer starts at 1:40,000; its web map hides transmission
+  // closer than 1:320,000. Keep the atlas scale whenever that layer can draw.
+  let scale = Math.round(63360 * 96 / map.scale);
+  if (kind === "distribution" && scale > 40000) scale = 38000;
+  if (kind === "transmission" && scale < 320000) scale = 330000;
   const viewpoint = {targetGeometry: {spatialReference: {wkid: 3310},
-    x: map.x * 1609.344, y: -map.y * 1609.344}, scale: Math.round(63360 * 96 / map.scale), rotation: 0};
+    x: map.x * 1609.344, y: -map.y * 1609.344}, scale, rotation: 0};
   const source = "widget_6-dataSource_2";
   const visibility = {[source]: {
     [source + "-transmissionCircuits"]: map.opts.utility && map.gridFilters.has("transmission"),

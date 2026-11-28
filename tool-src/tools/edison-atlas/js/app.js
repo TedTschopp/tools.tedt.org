@@ -27,7 +27,7 @@ import {
   summary,
 } from "./utility.js";
 import { categories, drawUtilityArt, kinds } from "./utility-art.js";
-import { gridKinds, gridNames, gridScaleNote, gridColors, loadGridImages, originalGridView } from "./grid-network.js";
+import { gridKinds, gridNames, gridScaleNote, gridColors, loadGridImages, originalGridNetwork, originalGridView } from "./grid-network.js";
 import { stationAreas } from "./substations.js";
 import { homeTable, localArea, localRow, localValue } from "./local-lenses.js";
 import { shapeNames } from "./source-areas.js";
@@ -1360,6 +1360,20 @@ function showDialog(type, title, html) {
   $("dialog-body").scrollTop = 0;
   if (!$("dialog").open) $("dialog").showModal();
 }
+function showPublisherMap(kind = originalGridNetwork(map)) {
+  const url = originalGridView(map, kind);
+  const controls = ["distribution", "transmission"].filter(k => map.opts.utility && map.gridFilters.has(k))
+    .map(k => '<button class="action-btn" data-publisher-network="' + k + '" aria-pressed="' +
+      (k === kind) + '">' + (k === "distribution" ? "Distribution detail" : "Transmission overview") + '</button>')
+    .join("");
+  showDialog("publisher-grid", "SCE’s original DRPEP map",
+    '<div class="publisher-controls" role="group" aria-label="SCE map scale">' + controls +
+    '<a href="' + esc(url) + '" target="_blank" rel="noopener">Open in a new tab ↗</a></div>');
+  const frame = document.createElement("iframe");
+  frame.title = "Live Southern California Edison DRPEP map";
+  frame.src = url;
+  $("dialog-body").append(frame);
+}
 function closeDialog() {
   if ($("dialog").open) $("dialog").close();
 }
@@ -1768,17 +1782,18 @@ function install() {
   const click = async (e) => {
     const el = e.target.closest("button,a");
     if (!el) return;
+    if (el.dataset.publisherNetwork) {
+      if (el.getAttribute("aria-pressed") !== "true") {
+        showPublisherMap(el.dataset.publisherNetwork);
+        $("dialog-body").querySelector('[aria-pressed="true"]')?.focus();
+      }
+      return;
+    }
     if (el.dataset.action === "publisher-grid" ||
         (el.id === "grid-source-view" && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)) {
       e.preventDefault();
-      const url = originalGridView(map);
       utilityMenu(false);
-      showDialog("publisher-grid", "SCE’s original DRPEP map",
-        '<a class="publisher-tab" href="' + esc(url) + '" target="_blank" rel="noopener">Open in a new tab ↗</a>');
-      const frame = document.createElement("iframe");
-      frame.title = "Live Southern California Edison DRPEP map";
-      frame.src = url;
-      $("dialog-body").append(frame);
+      showPublisherMap();
       return;
     }
     if (el.dataset.dossier) {
