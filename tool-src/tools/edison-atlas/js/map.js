@@ -4,7 +4,7 @@ import { CivArt, drawSites } from "./civart.js";
 import { TerrainRaster } from "./terrain-raster.js";
 import { UtilityLayer } from "./utility.js";
 import { drawSubstations } from "./substations.js";
-import { gridKinds, drawGridLines } from "./grid-network.js";
+import { gridKinds, drawGridLines, drawGridView } from "./grid-network.js";
 import { SourceAreas } from "./source-areas.js";
 import {
   drawRoads,
@@ -281,6 +281,8 @@ export class HexMap {
         if (ink) ink.canvas.width = ink.canvas.height = 0;
       }
       this.landscape = this.zoomPreview = null;
+      if (this.powerGrid.canvas) this.powerGrid.canvas.width = this.powerGrid.canvas.height = 0;
+      this.powerGrid.frame = null;
     });
     window.addEventListener("pageshow", e => { if (e.persisted) this.queue(); });
   }
@@ -299,6 +301,10 @@ export class HexMap {
       if (c.width !== width) c.width = width;
       if (c.height !== height) c.height = height;
     }
+    const inset = this.mini.getBoundingClientRect();
+    const mw = Math.max(1, Math.round(inset.width * dpr)), mh = Math.max(1, Math.round(inset.height * dpr));
+    if (this.mini.width !== mw) this.mini.width = mw;
+    if (this.mini.height !== mh) this.mini.height = mh;
     const [x0, y0, x1, y1] = this.fitBounds;
     const padX = this.w < 550 ? 26 : 68,
       padTop = this.h < 480 ? 53 : 77,
@@ -492,6 +498,7 @@ export class HexMap {
     const c = this.ctx,
       view = this.viewport();
     this.drawLandscape(c, view, exact);
+    if (this.opts.utility) drawGridView(c, this.powerGrid, this.gridFilters, view, this.boundary);
     this.normal(c);
     this.labels = [];
     this.drawLabels(c);
@@ -508,8 +515,6 @@ export class HexMap {
     const key = [
       this.lens.id,
       this.sourceAreas.enabled,
-      this.opts.utility && this.gridFilters.has("transmission"),
-      this.opts.utility && this.gridFilters.has("distribution"),
       width,
       height,
       view.dpr,
@@ -860,7 +865,6 @@ export class HexMap {
         if (s > 3.3) stroke(this.rail[1], "#81796c", 0.9, [3, 2]);
       }
     }
-    if (this.opts.utility) drawGridLines(c, this.powerGrid, this.gridFilters, s, this.boundary);
     stroke(this.boundary, "rgba(247,237,190,.85)", s > 4 ? 3 : 2.3);
     stroke(this.boundary, "#436247", s > 4 ? 1.6 : 1.2);
   }
@@ -1109,19 +1113,21 @@ export class HexMap {
       w = this.mini.width,
       h = this.mini.height,
       b = this.fitBounds;
+    if (w <= 9 * this.dpr || h <= 8 * this.dpr) return;
     const transmission = this.opts.utility && this.gridFilters.has("transmission");
     const distribution = this.opts.utility && this.gridFilters.has("distribution");
     if (
       !this.miniBase ||
       this.miniBase.width !== w ||
       this.miniBase.height !== h ||
+      this.miniT.dpr !== this.dpr ||
       this.miniT.transmission !== transmission ||
       this.miniT.distribution !== distribution
     ) {
-      const s = Math.min((w - 14) / (b[2] - b[0]), (h - 12) / (b[3] - b[1]));
+      const s = Math.min((w - 9 * this.dpr) / (b[2] - b[0]), (h - 8 * this.dpr) / (b[3] - b[1]));
       const ox = w / 2 - ((b[0] + b[2]) / 2) * s;
       const oy = h / 2 - ((b[1] + b[3]) / 2) * s;
-      this.miniT = { s, ox, oy, transmission, distribution };
+      this.miniT = { s, ox, oy, dpr:this.dpr, transmission, distribution };
       this.miniBase = document.createElement("canvas");
       this.miniBase.width = w;
       this.miniBase.height = h;
@@ -1132,9 +1138,9 @@ export class HexMap {
       base.fillStyle = "#819678";
       base.fill(this.boundary, "evenodd");
       if (transmission || distribution)
-        drawGridLines(base, this.powerGrid, this.gridFilters, s, this.boundary);
+        drawGridLines(base, this.powerGrid, this.gridFilters, s / this.dpr, this.boundary);
       base.strokeStyle = "#627e60";
-      base.lineWidth = 0.8 / s;
+      base.lineWidth = 0.65 * this.dpr / s;
       base.stroke(this.boundary);
     }
     const { s, ox, oy } = this.miniT;
@@ -1144,7 +1150,7 @@ export class HexMap {
     const [x, y] = this.world(0, 0),
       [x1, y1] = this.world(this.w, this.h);
     c.strokeStyle = "#ce863a";
-    c.lineWidth = 2 / s;
+    c.lineWidth = 1.3 * this.dpr / s;
     c.strokeRect(x, y, x1 - x, y1 - y);
   }
   local(e) {

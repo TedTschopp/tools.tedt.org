@@ -3570,10 +3570,22 @@
   "sha256": "d8c36aaaaabc21e28832914ec10d916ec9b5df3022fe7ccae27c51ef131323e8"
  },
  {
+  "file": "drpep/grid-distribution-mile-symbols.json",
+  "url": "https://drpep.sce.com/arcgis_server/rest/services/Hosted/Distribution_circuits/FeatureServer/0/query",
+  "bytes": 118317,
+  "sha256": "23712022213c46c4dd7a55d1b06d4c2ccdf13f483c9e4d2d23911539e230e646"
+ },
+ {
   "file": "drpep/grid-distribution-route-image.json",
   "url": "https://drpep.sce.com/arcgis_server/rest/services/Hosted/Distribution_circuits/FeatureServer/0/query",
   "bytes": 14722,
   "sha256": "3846d76575a78ee4a0748f6ebb7aef75870a28847eb16128f1179e697664dcd4"
+ },
+ {
+  "file": "drpep/grid-transmission-mile-symbols.json",
+  "url": "https://drpep.sce.com/arcgis_server/rest/services/Hosted/ICA_Layer/FeatureServer/19/query",
+  "bytes": 71129,
+  "sha256": "a7bdf94a9f21294dafeb5be7b290f3340723c4074f64c628be8494b98d18687c"
  },
  {
   "file": "drpep/grid-transmission-route-image.json",

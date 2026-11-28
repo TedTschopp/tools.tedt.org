@@ -27,7 +27,7 @@ import {
   summary,
 } from "./utility.js";
 import { categories, drawUtilityArt, kinds } from "./utility-art.js";
-import { gridKinds, gridNames, regionalDetailScale, loadGridImages } from "./grid-network.js";
+import { gridKinds, gridNames, gridScaleNote, loadGridImages } from "./grid-network.js";
 import { stationAreas } from "./substations.js";
 import { homeTable, localArea, localRow, localValue } from "./local-lenses.js";
 import { shapeNames } from "./source-areas.js";
@@ -902,7 +902,7 @@ function legend() {
       '</div><small id="utility-legend-scale">' +
       esc(utilityScaleText()) +
       "</small>" + (map.gridFilters.has("transmission") || map.gridFilters.has("distribution") ?
-        '<small id="grid-scale-note">SCE mapped routes · 1 mile per pixel</small>' : "") + "</div>"
+        '<small id="grid-scale-note">' + gridScaleNote(map.scale, map.powerGrid.tiles) + '</small>' : "") + "</div>"
     : "";
   const shapeLayer = map.sourceAreas.layer(l);
   const switcher = shapeLayer
@@ -949,8 +949,7 @@ function updateText(element, value) {
 function updateGridLegend() {
   const note = $("grid-scale-note");
   if (!note) return;
-  const detailed = map.scale >= regionalDetailScale;
-  updateText(note, detailed ? "Route coverage · each colored pixel is one mile" : "SCE mapped routes · 1 mile per pixel");
+  updateText(note, gridScaleNote(map.scale, map.powerGrid.tiles));
 }
 function drawStatus() {
   if (!map || !map.lens) return;
@@ -1753,7 +1752,7 @@ function snapshot() {
       c.fillStyle = "#d8e1c9"; c.fillText("Both in one mile",gx+19,h+110);
       gx += c.measureText("Both in one mile").width + 35;
     }
-    if (gx > 15) c.fillText("SCE mapped routes · 1 mile per pixel",gx,h+110,w-gx-15);
+    if (gx > 15) c.fillText(gridScaleNote(map.scale, map.powerGrid.tiles),gx,h+110,w-gx-15);
   }
   c.strokeStyle = "#fbf7df";
   c.lineWidth = 1.5;
