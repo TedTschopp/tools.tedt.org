@@ -66,7 +66,7 @@ const WARM = [255, 241, 196], COOL = [38, 52, 86];
 
 // --- entry point -------------------------------------------------------------------------------------------------
 
-export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges, pixelRatio } = {}) {
+export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges, pixelRatio, patternScale } = {}) {
   const R = w.grid.R;
   s = s ?? Rpx / R;
   Rpx = Rpx ?? R * s;
@@ -77,7 +77,7 @@ export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges, pixelRa
   const dpr = pixelRatio ?? (dev / s || 1);
   const upx = bucketPx(R * dev, { min: 6, max: 256 });
   ctx.save();
-  drawTextures(ctx, cells, w, s, dpr, lod, Rpx);
+  drawTextures(ctx, cells, w, s, dpr, lod, Rpx, patternScale);
   drawFields(ctx, cells, w, s, dpr, lod, Rpx);
   const ground = [], upright = [];
   // Bridges join relief across neighbouring hexes; a lone specimen hex (the dev gallery) is drawn without them.
@@ -162,7 +162,7 @@ function texFamily(w, i) {
   }
 }
 
-function drawTextures(ctx, cells, w, s, dpr, lod, Rpx) {
+function drawTextures(ctx, cells, w, s, dpr, lod, Rpx, patternScale) {
   const owner = w.raw.owner;
   const groups = new Map(); // family key → cells
   const bounds = visibleBounds(ctx), radius = w.grid.R + 1 / (s * dpr);
@@ -178,10 +178,9 @@ function drawTextures(ctx, cells, w, s, dpr, lod, Rpx) {
     if (!list) groups.set(key, (list = []));
     list.push(i);
   }
-  // Pattern pixels are device pixels at the nearest power-of-two zoom, so brush strokes keep roughly the same
-  // screen size at every zoom while staying anchored to the ground.
-  const sb = 2 ** Math.round(Math.log2(s));
-  const m = new DOMMatrix([1 / (sb * dpr), 0, 0, 1 / (sb * dpr), 0, 0]);
+  // Fix the brush tile's ground spacing across live zoom and the settled repaint.
+  const density = (patternScale ?? 2 ** Math.round(Math.log2(s))) * dpr;
+  const m = new DOMMatrix([1 / density, 0, 0, 1 / density, 0, 0]);
   const base = TEX_ALPHA[lod] ?? 1;
   for (const [key, list] of groups) {
     const [fam, f] = key.split("|");

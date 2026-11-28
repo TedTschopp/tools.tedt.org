@@ -9,7 +9,11 @@ test('returning visitors load matching modules, hexes and route data even with s
     staleRequests.push(route.request().url());
     await route.fulfill({contentType:'application/javascript',body:'throw new Error("stale stable module");'});
   });
-  await page.route(/\/edison-atlas\/data\/(atlas\.json|hexes\.bin|sce-portals\.json)$/, async route => {
+  await page.route(/\/edison-atlas\/style\.css$/, async route => {
+    staleRequests.push(route.request().url());
+    await route.fulfill({contentType:'text/css',body:'.grid-line { visibility: hidden }'});
+  });
+  await page.route(/\/edison-atlas\/data\/(atlas\.json|hexes\.bin|sce-portals\.json|grid-(?:transmission|distribution)\.png)$/, async route => {
     staleRequests.push(route.request().url());
     await route.fulfill({body:'old incompatible snapshot'});
   });
@@ -19,7 +23,9 @@ test('returning visitors load matching modules, hexes and route data even with s
     const imports = JSON.parse(document.querySelector('script[type="importmap"]')!.textContent!).imports;
     const datasets = JSON.parse(document.querySelector('#atlas-data-revisions')!.textContent!);
     const paths = [imports['./js/app.js'], imports['./js/map.js'], datasets['data/atlas.json'],
-      datasets['data/hexes.bin'], datasets['data/sce-portals.json']];
+      datasets['data/hexes.bin'], datasets['data/sce-portals.json'],
+      datasets['data/grid-transmission.png'], datasets['data/grid-distribution.png'],
+      document.querySelector<HTMLLinkElement>('link[href^="style."]')!.getAttribute('href')!];
     return Promise.all(paths.map(async (url: string) => {
       const bytes = await (await fetch(url)).arrayBuffer();
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -32,6 +38,9 @@ test('returning visitors load matching modules, hexes and route data even with s
   expect(modules[2].url).toBe(`data/atlas.${modules[2].digest}.json`);
   expect(modules[3].url).toBe(`data/hexes.${modules[3].digest}.bin`);
   expect(modules[4].url).toBe(`data/sce-portals.${modules[4].digest}.json`);
+  expect(modules[5].url).toBe(`data/grid-transmission.${modules[5].digest}.png`);
+  expect(modules[6].url).toBe(`data/grid-distribution.${modules[6].digest}.png`);
+  expect(modules[7].url).toBe(`style.${modules[7].digest}.css`);
 });
 
 test('panning detailed terrain avoids one display-canvas fill per hex', async ({page}) => {
@@ -486,7 +495,7 @@ test('metro ribbon hit targets stay clear of overlapping utility icons at region
 test('the territory map opens with separately switchable grid lines and clickable substation symbols', async ({page}) => {
   await page.goto('/edison-atlas/');
   const legend = page.locator('#legend');
-  await expect(legend).toContainText('DRPEP route coverage');
+  await expect(legend).toContainText('original regional map images');
   const panel = page.locator('#utility-panel');
   await page.locator('#utility-menu').click();
   for (const kind of ['transmission', 'distribution', 'substations']) {
@@ -531,196 +540,255 @@ test('the territory map opens with separately switchable grid lines and clickabl
   await page.reload();
   await expect(side.locator('.lens-callout strong')).toContainText(hit.count + ' substation record');
   await page.goto('/edison-atlas/#lens=terrain&x=120.131&y=265.228&z=30');
-  await expect(legend.locator('#grid-scale-note')).toHaveText('DRPEP routes · shorter distribution branches shown');
+  await expect(legend.locator('#grid-scale-note')).toHaveText('SCE DRPEP · original regional map images');
   await expect(legend.locator('#grid-coverage-overlap')).toBeHidden();
   await expect(legend).toContainText('Transmission');
   await expect(legend).toContainText('Distribution');
   await page.getByRole('button', {name:'Fit full territory',exact:true}).click();
-  await expect(legend.locator('#grid-scale-note')).toHaveText('DRPEP route coverage · 1 mile per pixel');
+  await expect(legend.locator('#grid-scale-note')).toHaveText('SCE DRPEP · original regional map images');
 });
 
-test('the route overlay preserves the location of every source pixel at the atlas projection bounds', async ({page}) => {
+test('the main map overlays the exact source pixels in California Albers, including overlaps and gaps', async ({page}) => {
   await page.goto('/edison-atlas/');
   await expect(page.locator('#loading')).toBeHidden();
-  const comparison = await page.evaluate(async () => {
-    const {loadGridImages, drawGridLines} = await import(new URL('js/grid-network.js', document.baseURI).href);
-    const {network} = await (await fetch('data/sce-portals.json')).json();
+  const comparisons = await page.evaluate(async () => {
+    const {loadGridImages, drawGridLines} = await import(new URL('js/grid-network.js',document.baseURI).href);
+    const {assetUrl} = await import(new URL('js/assets.js', document.baseURI).href);
+    const {network} = await (await fetch(assetUrl('data/sce-portals.json'))).json();
     const grid = await loadGridImages(network);
-    const [left,top,right,bottom]=network.bounds;
-    const width=right-left,height=bottom-top;
-    const canvas=document.createElement('canvas');
-    canvas.width=width; canvas.height=height;
-    const c=canvas.getContext('2d')!;
-    const bounds=new Path2D(); bounds.rect(left,top,width,height);
-    const swaps=[];
-    for (const name of ['transmission','distribution','both']) {
-      c.setTransform(1,0,0,1,-left,-top);
-      c.clearRect(left,top,width,height);
-      const filters=new Set(name==='both' ? ['transmission','distribution'] : [name]);
-      drawGridLines(c,grid,filters,1,bounds);
-      const output=c.getImageData(0,0,width,height).data;
-      const original=grid.images[name].getContext('2d').getImageData(0,0,width,height).data;
-      let differences=0;
-      for(let i=3;i<output.length;i+=4)
-        if((output[i]>0)!==(original[i]>0)) differences++;
-      swaps.push(differences);
+    const originals=Object.fromEntries(await Promise.all(Object.entries(network.layers).map(async ([kind,layer]:[string,any])=>{
+      const image=new Image();image.src=assetUrl('data/'+layer.file);await image.decode();return [kind,image];
+    })));
+    const [x0,y0,x1,y1] = network.bounds, p = network.samplesPerMile;
+    const make = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width=(x1-x0)*p; canvas.height=(y1-y0)*p;
+      return canvas.getContext('2d', {willReadFrequently:true})!;
+    };
+    const actual=make(), reference=make();
+    const diffs=[];
+    for (const filters of [[], ['transmission'], ['distribution'], ['distribution','transmission']]) {
+      actual.resetTransform();
+      actual.clearRect(0,0,actual.canvas.width,actual.canvas.height);
+      reference.clearRect(0,0,reference.canvas.width,reference.canvas.height);
+      for(const kind of filters) reference.drawImage(originals[kind],0,0);
+      actual.setTransform(p,0,0,p,-x0*p,-y0*p);
+      drawGridLines(actual,grid,new Set(filters),{x0,y0,x1,y1});
+      const a=actual.getImageData(0,0,actual.canvas.width,actual.canvas.height).data;
+      const b=reference.getImageData(0,0,reference.canvas.width,reference.canvas.height).data;
+      let mismatch=0;
+      for(let i=0;i<a.length;i++) if(a[i]!==b[i]) mismatch++;
+      diffs.push(mismatch);
     }
-    return {projection:network.projection,pixel:network.pixelMiles,swaps};
+    const decoded=Object.values(grid.images).every(image=>image instanceof ImageBitmap || image instanceof HTMLCanvasElement);
+    return {projection:network.projection,p,diffs,decoded};
   });
-  expect(comparison).toEqual({projection:3310,pixel:1,swaps:[0,0,0]});
+  expect(comparisons).toEqual({projection:3310,p:8,diffs:[0,0,0,0],decoded:true});
 });
 
-test('off-grid DRPEP strokes keep their geographic alignment and screen width across hexes and zooms', async ({page}) => {
-  await page.goto('/edison-atlas/');
-  await expect(page.locator('#loading')).toBeHidden();
-  const results = await page.evaluate(async () => {
-    const {drawGridLines,loadGridImages} = await import(new URL('js/grid-network.js',document.baseURI).href);
-    const {HexMap} = await import(new URL('js/map.js',document.baseURI).href);
-    const original = HexMap.prototype.setLens;
-    let map: any;
-    try {
-      HexMap.prototype.setLens = function(...args: any[]) { map = this; return original.apply(this,args); };
-      document.querySelector<HTMLButtonElement>('#side-body [data-lens="terrain"]')!.click();
-    } finally { HexMap.prototype.setLens = original; }
-    const network = map.m.portals.network, corridors = network.corridors, unit = corridors.units;
-    const widths: number[] = [];
-    for (const kind of ['transmission','distribution']) {
-      // Isolate an actual oblique stroke extending across a mile boundary.
-      // Register the scan to its source position, before applying the renderer.
-      let sample: number[][] | undefined;
-      for (const [ox,oy,segments] of corridors[kind]) {
-        for (let i=0;i<segments.length;i+=4) {
-          const coords = segments.slice(i,i+4);
-          const a=(ox+coords[0])/unit, b=(oy+coords[1])/unit;
-          const u=(ox+coords[2])/unit, v=(oy+coords[3])/unit;
-          if (Math.hypot(u-a,v-b)<0.4 || Math.abs(u-a)<0.1 || Math.abs(v-b)<0.1 ||
-              Math.abs(Math.abs(u-a)-Math.abs(v-b))<0.05) continue;
-          if (Math.floor(a)===Math.floor(u) && Math.floor(b)===Math.floor(v)) continue;
-          sample=[[ox,oy],coords,[a,b,u,v]]; break;
-        }
-        if (sample) break;
-      }
-      if (!sample) throw Error('Missing oblique corridor control');
-      const [[ox,oy],coords,[a,b,u,v]]=sample;
-      const fixture={...corridors,transmission:[],distribution:[],branches:[],[kind]:[[ox,oy,coords]]};
-      const grid=await loadGridImages({...network,corridors:fixture});
-      const x=(a+u)/2,y=(b+v)/2,len=Math.hypot(u-a,v-b), cos=(u-a)/len,sin=(v-b)/len;
-      for (const dpr of [1,2]) for (const scale of [6,18,42]) {
-        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64*dpr;
-        const c = canvas.getContext('2d')!, px = scale*dpr, ctr = 32*dpr;
-        c.setTransform(px*cos,-px*sin,px*sin,px*cos,ctr-px*(cos*x+sin*y),ctr-px*(-sin*x+cos*y));
-        drawGridLines(c,grid,new Set([kind]),scale,null,{x0:x-1,x1:x+1,y0:y-1,y1:y+1});
-        const scan = c.getImageData(ctr,0,1,canvas.height).data;
-        let visible = 0;
-        if (scan[4*ctr+3]<170) throw Error('Route moved away from the DRPEP control');
-        for (let p=3;p<scan.length;p+=4) if (scan[p]>65) visible++;
-        widths.push(visible/dpr);
-      }
-    }
-    map.go(119,264,14/map.base); map.draw();
-    const drawn = map.powerGrid.frame, cell = map.cellAt(119,264), hexGrid = map.opts.grid;
-    map.opts.grid = !hexGrid; map.draw();
-    const independent = cell >= 0 && map.cellAt(119,264) === cell && drawn === map.powerGrid.frame;
-    map.opts.grid = hexGrid; map.draw();
-    map.zoom(1.2);
-    const stroke = CanvasRenderingContext2D.prototype.stroke, widthsDuringPreview: number[] = [];
-    try {
-      CanvasRenderingContext2D.prototype.stroke = function(...args: any[]) {
-        if(this.canvas===map.powerGrid.canvas && ['#803758','#126464','#2d3670'].includes(String(this.strokeStyle)))
-          widthsDuringPreview.push(this.lineWidth*this.getTransform().a/map.dpr);
-        return Reflect.apply(stroke,this,args);
-      };
-      map.draw(false);
-    } finally { CanvasRenderingContext2D.prototype.stroke = stroke; }
-    return {widths, independent, cachedTerrain:map.landscape.s!==map.scale,
-      nativeGrid:map.powerGrid.frame.px===map.scale*map.dpr, widthsDuringPreview};
-  });
-  expect(results.widths).toHaveLength(12);
-  expect(results.independent).toBe(true);
-  for (const width of results.widths) { expect(width).toBeGreaterThanOrEqual(2); expect(width).toBeLessThanOrEqual(4); }
-  expect(results.cachedTerrain).toBe(true);
-  expect(results.nativeGrid).toBe(true);
-  expect(results.widthsDuringPreview.length).toBeGreaterThan(0);
-  for (const width of results.widthsDuringPreview)
-    expect(Math.min(Math.abs(width-1.25),Math.abs(width-2.4))).toBeLessThan(0.001);
-});
-
-test('a close-up distribution branch appears at the detail zoom and clicks through to its hex', async ({page}) => {
-  await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=32&layers=utility,grid,art&resources=&gridlayers=transmission,distribution');
+test('a click through visible DRPEP artwork selects the same one-mile hex with the layer on or off', async ({page}) => {
+  await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=32&layers=utility,grid,art&resources=&gridlayers=distribution');
   await expect(page.locator('#loading')).toBeHidden();
   const mark = await page.evaluateHandle(async () => {
     const {HexMap} = await import(new URL('js/map.js',document.baseURI).href);
-    let m: any;
-    const setLens = HexMap.prototype.setLens;
-    try {
-      HexMap.prototype.setLens = function(...args: any[]) { m=this; return setLens.apply(this,args); };
-      document.querySelector<HTMLButtonElement>('#side-body [data-lens="terrain"]')!.click();
-    } finally { HexMap.prototype.setLens = setLens; }
-    const hasBranch: boolean[] = [];
-    const stroke = CanvasRenderingContext2D.prototype.stroke;
-    try {
-      for (const scale of [19.9,20.1,38]) {
-        let painted = false;
-        CanvasRenderingContext2D.prototype.stroke = function(...args: any[]) {
-          if (this.canvas === m.powerGrid.canvas && this.strokeStyle === '#287975') painted = true;
-          return Reflect.apply(stroke,this,args);
-        };
-        m.go(119,264,scale/m.base); m.draw();
-        hasBranch.push(painted);
-      }
-    } finally { CanvasRenderingContext2D.prototype.stroke = stroke; }
-    const frame=m.powerGrid.frame, c=m.powerGrid.canvas.getContext('2d');
-    const corridors=m.m.portals.network.corridors, u=corridors.units;
-    const box=document.querySelector('#map')!.getBoundingClientRect();
-    for (const [ox,oy,coords] of corridors.branches) {
-      for (let n=0;n<coords.length;n+=4) {
-        const [x,y,xx,yy]=coords.slice(n,n+4);
-        const len=Math.hypot(x-xx,y-yy)/u;
-        if (len<0.25 || len>=1) continue;
-        const wx=(ox+(x+xx)/2)/u, wy=(oy+(y+yy)/2)/u;
-        const [sx,sy]=m.screen(wx,wy), cell=m.cellAt(wx,wy);
-        if (Math.abs(wx-119)>5 || Math.abs(wy-264)>4 || cell<0 || m.hitLabel([sx,sy]) ||
-            document.elementFromPoint(box.x+sx,box.y+sy)!==document.querySelector('#map')) continue;
-        const pixels=c.getImageData(Math.round(wx*frame.px-frame.left)-1,Math.round(wy*frame.px-frame.top)-1,3,3).data;
-        let teal=false;
-        for(let k=0;k<pixels.length;k+=4)
-          if (Math.abs(pixels[k]-40)<12 && Math.abs(pixels[k+1]-121)<12 &&
-              Math.abs(pixels[k+2]-117)<12 && pixels[k+3]>160) teal=true;
-        if (teal) return {hasBranch,tile:m.m.val(cell,'col')+','+m.m.val(cell,'row'),position:() => {
-          const [x,y] = m.screen(wx,wy);
-          return {x,y};
-        }};
+    const draw = HexMap.prototype.draw;
+    const m:any = await new Promise(resolve=>{
+      HexMap.prototype.draw=function(...args:any[]){HexMap.prototype.draw=draw;draw.apply(this,args);resolve(this);};
+      document.querySelector('#map')!.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+    });
+    const el=m.overlay, box=el.getBoundingClientRect(), view=m.viewport();
+    const {images,bounds}=m.powerGrid, p=m.m.portals.network.samplesPerMile;
+    const c=document.createElement('canvas').getContext('2d')!;
+    c.canvas.width=images.distribution.width; c.canvas.height=images.distribution.height;
+    c.drawImage(images.distribution,0,0);
+    const pixels=c.getImageData(0,0,c.canvas.width,c.canvas.height).data;
+    for(let y=Math.ceil(m.h*.3);y<m.h*.7;y+=2) for(let x=Math.ceil(m.w*.3);x<m.w*.7;x+=2){
+      const [wx,wy]=m.world(x,y,view), tile=m.cellAt(wx,wy);
+      const col=Math.floor((wx-bounds[0])*p), row=Math.floor((wy-bounds[1])*p);
+      if(pixels[(row*c.canvas.width+col)*4+3]===255 && tile>=0 && !m.hitLabel([x,y]) &&
+         document.elementFromPoint(box.left+x,box.top+y)===el) {
+        return {tile:m.m.val(tile,'col')+','+m.m.val(tile,'row'),
+          position:()=>{const [x,y]=m.screen(wx,wy);return {x,y};}};
       }
     }
-    throw new Error('No visible short distribution mark in the Duarte print');
+    throw Error('No unobstructed visible distribution mark in the viewport');
   });
-  // Opening the inspector moves the map to the other side of the window.
-  const position = () => mark.evaluate(p => p.position());
-  const control = await mark.evaluate(p => ({hasBranch:p.hasBranch,tile:p.tile}));
-  expect(control.hasBranch).toEqual([false,true,true]);
-  await expect(page.locator('#grid-scale-note')).toContainText('shorter distribution branches shown');
-  await page.locator('#map').click({position:await position()});
-  await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
-  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(control.tile);
-  await page.locator('#utility-menu').click();
-  await page.locator('[data-grid-filter="distribution"]').click();
-  await page.locator('#utility-menu').click();
-  await expect(page.locator('#grid-scale-note')).not.toContainText('shorter distribution');
-  await expect(page.locator('#legend')).toContainText('Transmission');
-  await page.locator('#map').click({position:await position()});
-  await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
-  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(control.tile);
+  const tile=await mark.evaluate(v=>v.tile);
+  for (const enabled of [true,false]) {
+    if(!enabled) {
+      await page.locator('#utility-menu').click();
+      await page.locator('[data-grid-filter="distribution"]').click();
+      await page.locator('#utility-menu').click();
+    }
+    await page.locator('#map').click({position:await mark.evaluate(v=>v.position())});
+    await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
+    expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(tile);
+  }
 });
 
-test('a phone in landscape can zoom far enough to see the shorter distribution lines', async ({page}) => {
+test('Duarte banners and utility symbols retain their map positions through a drag and off-center wheel zoom', async ({page}) => {
+  await page.setViewportSize({width:1340,height:880});
+  await page.goto('/edison-atlas/#lens=terrain&x=120.131&y=265.228&z=23.008');
+  await expect(page.locator('#loading')).toBeHidden();
+  const control=await page.evaluateHandle(async()=>{
+    const {HexMap}=await import(new URL('js/map.js',document.baseURI).href);
+    const draw=HexMap.prototype.draw;
+    const m:any=await new Promise(resolve=>{
+      HexMap.prototype.draw=function(...args:any[]){HexMap.prototype.draw=draw;draw.apply(this,args);resolve(this);};
+      document.querySelector('#map')!.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+    });
+    m.draw();
+    const hits=()=>m.labels.filter((l:any)=>['place','utility','substation'].includes(l.kind)&&!l.symbol);
+    const saved=hits().map((l:any)=>({kind:l.kind,p:l.p,assetKind:l.assetKind,world:m.world((l.x0+l.x1)/2,(l.y0+l.y1)/2)}));
+    return { check:()=>{
+      let places=0, utilities=0, error=0;
+      for(const l of hits()){
+        const old=saved.find((o:any)=>o.kind===l.kind&&o.p===l.p&&o.assetKind===l.assetKind);
+        if(!old)continue;
+        const [x,y]=m.screen(...old.world);
+        error=Math.max(error,Math.hypot((l.x0+l.x1)/2-x,(l.y0+l.y1)/2-y));
+        if(l.kind==='place')places++;else utilities++;
+      }
+      return {places,utilities,error};
+    }, map:m };
+  });
+  const rect=(await page.locator('#map').boundingBox())!;
+  const x=rect.x+rect.width*.46,y=rect.y+rect.height*.47;
+  await page.mouse.move(x,y); await page.mouse.down();
+  for(const dx of [13,37,71,111]){
+    await page.mouse.move(x+dx,y+dx*.22);
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+    const q=await control.evaluate(c=>c.check());
+    expect(q.places).toBeGreaterThan(0); expect(q.utilities).toBeGreaterThan(0);
+    expect(q.error).toBeLessThan(.02);
+  }
+  await page.mouse.up();
+  const wheel=await control.evaluate(async c=>{
+    const m=c.map, anchor=[m.w*.33,m.h*.64], world=m.world(...anchor);
+    m.zoom(1.24,...anchor);
+    await new Promise(requestAnimationFrame);
+    const [x,y]=m.screen(...world);
+    return {layout:c.check(),focus:Math.hypot(x-anchor[0],y-anchor[1]),dpr:m.dpr};
+  });
+  expect(wheel.layout.error).toBeLessThan(.02);
+  expect(wheel.focus).toBeLessThan(1.8/wheel.dpr);
+});
+
+test('the distribution source image stays registered on a landscape phone from fit to maximum zoom', async ({page}) => {
   await page.setViewportSize({width:844,height:390});
   await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=58&layers=utility,grid,art&resources=&gridlayers=distribution');
-  await expect(page.locator('#grid-scale-note')).toContainText('shorter distribution branches shown');
-  await page.getByRole('button', {name:'Fit full territory', exact:true}).click();
-  await expect(page.locator('#grid-scale-note')).toContainText('1 mile per pixel');
-  const note = page.locator('#grid-scale-note');
-  // Eight 1.7× button steps reach the maximum from the fit view.
-  for (let i=0; i<8; i++)
-    await page.getByRole('button', {name:'Zoom in', exact:true}).click();
-  await expect(note).toContainText('shorter distribution branches shown');
+  await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
+  const sharedZoom=()=>Number(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('z') ?? 1);
+  await page.getByRole('button',{name:'Fit full territory',exact:true}).click();
+  await expect.poll(sharedZoom).toBe(1);
+  await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
+  for(let i=0;i<8;i++) await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+  await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
+  await expect.poll(sharedZoom).toBe(60);
+});
+
+test('terrain and a registered overlay land on the same device pixels across a cache edge and zoom refinement', async ({page})=>{
+  await page.goto('/edison-atlas/#lens=terrain&x=120&y=264&z=23&layers=utility,grid&resources=&gridlayers=distribution');
+  await expect(page.locator('#loading')).toBeHidden();
+  const measured=await page.evaluate(async()=>{
+    const {HexMap}=await import(new URL('js/map.js',document.baseURI).href);
+    const draw=HexMap.prototype.draw;
+    const m:any=await new Promise(resolve=>{
+      HexMap.prototype.draw=function(...args:any[]){HexMap.prototype.draw=draw;draw.apply(this,args);resolve(this);};
+      document.querySelector('#map')!.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+    });
+    const frame=()=>new Promise(requestAnimationFrame);
+    const controls=[[118,263],[120,265],[122,264]], p=12, west=100, north=244;
+    // The two calibrations share a world-coordinate edge. Paint the west half
+    // into terrain and the east half into an independent transparent image.
+    const testImage=document.createElement('canvas');
+    testImage.width=testImage.height=40*p;
+    const grid=testImage.getContext('2d')!;
+    grid.fillStyle='#ff0000';
+    for(const [x,y] of controls) grid.fillRect((x-west)*p,(y-north)*p-2,4,4);
+    m.powerGrid={images:{distribution:testImage},bounds:[west,north,west+40,north+40]};
+    m.paintLandscape=(ink:CanvasRenderingContext2D,v:any)=>{
+      ink.resetTransform();ink.fillStyle='#ffffff';ink.fillRect(0,0,ink.canvas.width,ink.canvas.height);
+      const k=v.s*v.dpr;
+      ink.setTransform(k,0,0,k,-v.x0*k,-v.y0*k);ink.fillStyle='#00ff00';
+      for(const [x,y] of controls) ink.fillRect(x-4/p,y-2/p,4/p,4/p);
+    };
+    m.landscape=m.zoomPreview=null;
+    m.draw();
+    const measurements:number[]=[];
+    const measure=()=>{
+      for(const [x,y] of controls) for(const red of [false,true]){
+        const pos=m.screen(x+(red?2:-2)/p,y);
+        const cx=pos[0]*m.dpr,cy=pos[1]*m.dpr;
+        const size=Math.ceil(m.scale*m.dpr*.45), left=Math.round(cx-size),top=Math.round(cy-size);
+        const pixels=m.ctx.getImageData(left,top,size*2,size*2).data;
+        let count=0,sx=0,sy=0;
+        for(let row=0;row<2*size;row++) for(let col=0;col<2*size;col++){
+          const at=(row*2*size+col)*4;
+          if(pixels[at+(red?0:1)]>210 && pixels[at+(red?1:0)]<105 && pixels[at+2]<105){
+            count++;sx+=left+col+.5;sy+=top+row+.5;
+          }
+        }
+        if(!count)throw Error('A registration control disappeared during interaction');
+        measurements.push(Math.hypot(sx/count-cx,sy/count-cy));
+      }
+    };
+    measure();
+    m.go(m.x+.37/m.scale,m.y-.64/m.scale,m.z);await frame();measure();
+    m.go(m.x+188/m.scale,m.y+39/m.scale,m.z);await frame();measure();
+    m.zoom(1.24,m.w*.35,m.h*.66);await frame();measure();
+    m.zoom(.69,m.w*.70,m.h*.30);await frame();measure();
+    for(let i=0;i<150 && m.landscape.s!==m.scale;i++)await frame();
+    measure();
+    return {count:measurements.length,maxDevicePixels:Math.max(...measurements),settled:m.landscape.s===m.scale};
+  });
+  expect(measured.count).toBe(36);
+  expect(measured.settled).toBe(true);
+  expect(measured.maxDevicePixels).toBeLessThan(1.65);
+});
+
+test('wave tiles have a fixed geographic period through a zoom and a partial terrain repaint',async({page})=>{
+  await page.goto('/edison-atlas/');
+  await expect(page.locator('#loading')).toBeHidden();
+  const result=await page.evaluate(async()=>{
+    const {drawOceanTexture}=await import(new URL('js/usaciv/render/art/water.js',document.baseURI).href);
+    const ink=document.createElement('canvas').getContext('2d')!, transforms:number[][]=[];
+    const original=CanvasPattern.prototype.setTransform;
+    try {
+      CanvasPattern.prototype.setTransform=function(t:DOMMatrix2DInit={}){
+        transforms.push([t.a!,t.d!,t.e!,t.f!]);return original.call(this,t);
+      };
+      for(const [s,x0,y0] of [[10,109,262],[19.2,114.3,261.5],[19.2,123.4,266.1],[33,117.6,263.25]]) {
+        const start=transforms.length,dpr=2;
+        drawOceanTexture(ink,{s,dpr,x0,y0},{Rpx:s*.577,patternScale:12});
+        for(const t of transforms.slice(start)){
+          t[0]/=s;t[1]/=s;t[2]+=x0*s*dpr;t[3]+=y0*s*dpr;
+        }
+      }
+      return transforms;
+    }finally{CanvasPattern.prototype.setTransform=original;}
+  });
+  expect(result).toHaveLength(8);
+  for (const [x,y,ox,oy] of result) {
+    expect(x).toBeCloseTo(1/12);expect(y).toBeCloseTo(1/12);
+    expect(ox).toBeCloseTo(0);expect(oy).toBeCloseTo(0);
+  }
+});
+
+
+test('the grid keeps a decoded copy when the browser bitmap decoder is unavailable',async({page})=>{
+  await page.goto('/edison-atlas/');
+  await expect(page.locator('#loading')).toBeHidden();
+  const sizes=await page.evaluate(async()=>{
+    const {loadGridImages}=await import(new URL('js/grid-network.js',document.baseURI).href);
+    const {assetUrl}=await import(new URL('js/assets.js',document.baseURI).href);
+    const {network}=await (await fetch(assetUrl('data/sce-portals.json'))).json();
+    const decode=window.createImageBitmap;
+    try {
+      window.createImageBitmap=async()=>{throw new Error('Bitmap decoder unavailable');};
+      const grid=await loadGridImages(network);
+      return Object.values(grid.images).map((img:any)=>[img instanceof HTMLCanvasElement,img.width,img.height]);
+    } finally {window.createImageBitmap=decode;}
+  });
+  expect(sizes).toEqual([[true,3000,2888],[true,3000,2888]]);
 });

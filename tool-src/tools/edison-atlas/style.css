@@ -1780,9 +1780,8 @@ dialog[data-view="share"] {
 .permit-ready { color:#9ed9b0; } .permit-progress { color:#edc777; } .permit-pending { color:#efada2; }
 .permit-links { padding:5px 0; }
 #utility-panel .station-shortcut { margin:0 0 12px; }
-.grid-line { display:inline-block; flex:0 0 20px; width:20px; height:0; border-top:3px solid #803758; }
-.grid-line.distribution { border-top:3px solid #126464; }
-.grid-line.shared { border-top:3px solid #2d3670; }
+.grid-line { display:inline-block; flex:0 0 20px; width:20px; height:4px; background:linear-gradient(to right,#ffaa00 50%,#8400a8 50%); }
+.grid-line.distribution { background:linear-gradient(to right,#0000ff 12.5%,#cbc3e3 12.5% 25%,#de40d9 25% 37.5%,#ffa500 37.5% 50%,#944a00 50% 62.5%,#ffff00 62.5% 75%,#ffcdcc 75% 87.5%,#00ff00 87.5%); }
 .utility-kind > .station-key { flex:0 0 20px; }
 .station-key canvas { width:22px; height:22px; vertical-align:middle; }
 .key .grid-line { flex:0 0 17px; width:17px; }

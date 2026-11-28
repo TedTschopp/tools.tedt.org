@@ -28,12 +28,11 @@ from geography import (
     territory,
     write_json,
 )
-from grid_ink import route_ink
 from grid_network import route_images
 from local_sources import build_local, write_source_layers
 from planning import cooling_centers, planning_fields
 from planning_geography import add_planning_geography
-from pyproj import Geod
+from pyproj import CRS, Geod
 from regional import regional
 from sce_feeds import reports as sce_reports
 from shapely.geometry import shape
@@ -132,7 +131,6 @@ def main():
     )
     portals = sce_reports()
     portals["network"] = route_images()
-    portals["network"]["corridors"] = route_ink()
     add_substations(portals, local)
     portals["cooling"], local_columns["sceCooling"] = cooling_centers(
         local, polygons, col, row
@@ -371,10 +369,21 @@ def main():
             "local.json",
             "inputs.json",
             "sce-portals.json",
+            "grid-transmission.png",
+            "grid-distribution.png",
             "land-access.json",
             "geography-profiles.json",
         ):
             archive.write(OUT / name, name)
+        network = portals["network"]
+        west, north, _, _ = network["bounds"]
+        step = MILE / network["samplesPerMile"]
+        world_file = f"{step}\n0\n0\n{-step}\n{west*MILE + step/2}\n{-north*MILE - step/2}\n"
+        crs = CRS.from_epsg(network["projection"]).to_wkt("WKT1_ESRI")
+        for layer in network["layers"].values():
+            stem = layer["file"].removesuffix(".png")
+            archive.writestr(stem + ".pgw", world_file)
+            archive.writestr(stem + ".prj", crs)
         archive.writestr("geography-profiles-and-land.txt", GIS_NOTE)
         archive.writestr("drpep-planning-and-permits.txt",
             "Join sce-portals.json projects.byHex and permits.split to the tile key in sce-one-mile.geojson. "

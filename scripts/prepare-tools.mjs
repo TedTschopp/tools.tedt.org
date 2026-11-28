@@ -191,8 +191,8 @@ for (const entry of (await fs.readdir(atlasDir, {recursive:true, withFileTypes:t
   const url = entry.split(path.sep).join('/');
   staticFiles.push('/edison-atlas/' + url);
   const isModule = url.startsWith('js/') && url.endsWith('.js');
-  const isData = url.startsWith('data/') && /\.(json|bin|webp)$/.test(url);
-  if (isModule || isData) {
+  const isAsset = url === 'style.css' || (url.startsWith('data/') && /\.(json|bin|webp|png)$/.test(url));
+  if (isModule || isAsset) {
     const bytes = await fs.readFile(path.join(atlasDir, entry));
     const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
     const ext = path.posix.extname(url);
@@ -206,7 +206,7 @@ for (const entry of (await fs.readdir(atlasDir, {recursive:true, withFileTypes:t
 // Keep relative imports in the original modules, but give each published
 // revision its own URL so a returning browser cannot reuse yesterday's code.
 const atlasIndex = path.join(atlasOut, 'index.html');
-const atlasPage = await fs.readFile(atlasIndex, 'utf8');
+const atlasPage = (await fs.readFile(atlasIndex, 'utf8')).replace('href="style.css"', 'href="' + atlasData['style.css'] + '"');
 const atlasEntry = '<script type="module" src="js/app.js"></script>';
 if (!atlasPage.includes(atlasEntry)) throw new Error('Missing Edison Atlas module entry');
 await fs.writeFile(atlasIndex, atlasPage.replace(atlasEntry,

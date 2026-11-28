@@ -3,9 +3,8 @@
 import json
 import math
 import zipfile
-from base64 import b64decode
+from hashlib import sha256
 from collections import Counter, defaultdict
-from io import BytesIO
 
 import numpy as np
 import shapely as sh
@@ -248,87 +247,23 @@ def check():
         assert int(fid) in [k for k,_ in permit["split"].get(key, [[col["permitJurisdiction"][i],0]])]
     counts = portals["substations"]
     network = portals["network"]
-    assert network["pixelMiles"] == 1 and network["projection"] == 3310
-    assert set(network["layers"]) == {"transmission", "distribution"}
-    assert set(network["images"]) == {"transmission", "distribution", "both"}
-    assert network["routeCoverage"]["samplesPerMile"] == 3
-    assert set(network["routeCoverage"]["images"]) == set(network["layers"])
-    # A translated diagonal retains its bearing and offset after generalization.
-    from grid_ink import regional_stroke
-    origin = np.array([7.21, 19.13])
-    vector = np.array([4., 3.])
-    for direction in (vector, vector[::-1], -vector):
-        path = sh.LineString(np.array([origin, origin + direction]) * [MILE, -MILE])
-        centers = regional_stroke(path)
-        assert np.allclose(centers, origin + np.linspace(0.1, 0.9, len(centers))[:, None] * direction)
-    masks = {}
-    x0,y0,x1,y1 = network["bounds"]
+    from grid_network import DPI, LAYERS, SAMPLES, map_bounds, source_paths
+    assert set(network) == {"projection", "samplesPerMile", "bounds", "layers"}
+    assert network["projection"] == 3310 and network["samplesPerMile"] == SAMPLES
+    assert network["bounds"] == map_bounds(territory()) and set(network["layers"]) == set(LAYERS)
+    x0, y0, x1, y1 = network["bounds"]
     for kind, report in network["layers"].items():
-        source = "ICA_Layer-19" if kind == "transmission" else "Distribution_circuits-0"
-        assert report["records"] == json.loads((RAW / f"drpep/counts/{source}.json").read_bytes())["count"]
-        assert report["checks"] == 24 and report["emptyFilterVerified"] and report["maxRegistrationMiles"] <= 0.5
-        im = Image.open(BytesIO(b64decode(network["images"][kind]))).convert("RGBA")
-        assert im.size == (x1-x0, y1-y0)
-        masks[kind] = np.array(im)[:,:,3]
-        assert np.count_nonzero(masks[kind]) == report["pixels"]
-        tint = np.array(Image.open(BytesIO(b64decode(network["routeCoverage"]["images"][kind]))))
-        assert tint.shape == (3*(y1-y0), 3*(x1-x0), 4)
-        assert np.all(tint[:,:,:3] == ([128,55,88] if kind == "transmission" else [18,100,100]))
-        assert np.any(tint[:,:,3] > 0) and not np.any(tint[[0,-1],:,3])
-        source_render = json.loads((RAW / f"drpep/grid-{kind}-route-image.json").read_bytes())
-        publisher_ink = np.array(Image.open(BytesIO(b64decode(source_render["alpha"])))) > 0
-        assert np.array_equal(publisher_ink, masks[kind] > 0)
-        drawing = network["corridors"]
-        assert drawing["supportMiles"] == 1 and drawing["units"] > 1 and drawing[kind]
-        segments = np.vstack([
-            (np.array(coords).reshape(-1, 4) + [ox, oy, ox, oy]) / drawing["units"]
-            for ox, oy, coords in drawing[kind]
-        ])
-        start, end = segments[:, :2], segments[:, 2:]
-        assert np.isfinite(segments).all() and np.all(np.any(start != end, axis=1))
-        assert (np.isclose(start % 1, 0.5).all(axis=1)).mean() < 0.02
-        delta = np.abs(end-start)
-        assert np.any((delta.min(axis=1) > 0) & (delta[:, 0] != delta[:, 1]))
-        # Compare positions against the independently registered SCE print.
-        # The drawing may cross a cell boundary within its regional support.
-        sample = np.concatenate([start, (start+end)/2, end])
-        ix, iy = np.floor(sample - [x0,y0]).astype(int).T
-        assert ((ix >= 1) & (iy >= 1) & (ix < x1-x0-1) & (iy < y1-y0-1)).all()
-        near = np.logical_or.reduce([publisher_ink[iy+dy,ix+dx]
-                                     for dx in (-1,0,1) for dy in (-1,0,1)])
-        assert near.mean() > 0.999, (kind, near.mean())
-    from grid_drawing import on_print, trace_print
-    from PIL import ImageDraw
-    # An oblique print with an actual gap must retain the gap and its bearing.
-    control = Image.new("L", (48, 40))
-    pen = ImageDraw.Draw(control)
-    pen.line((4, 6, 19, 14), fill=255, width=2)
-    pen.line((27, 18, 43, 26), fill=255, width=2)
-    ink = np.asarray(control) > 0
-    traced = trace_print(ink, 3)
-    assert len(traced) and on_print(traced, ink).all()
-    left = np.min(traced[:, [0, 2]], axis=1)
-    right = np.max(traced[:, [0, 2]], axis=1)
-    assert (right < 21).any() and (left > 24).any()
-    assert not ((left < 19) & (right > 27)).any()
-    branches = np.vstack([(np.asarray(c).reshape(-1, 4) + [ox, oy, ox, oy]) / drawing["units"]
-                          for ox, oy, c in drawing["branches"]])
-    lengths = np.linalg.norm(branches[:, 2:] - branches[:, :2], axis=1)
-    assert (lengths > 0).all() and np.any((lengths > 0.25) & (lengths < 1))
-    assert ((np.abs(branches[:, 0] - 119) < 5) & (np.abs(branches[:, 1] - 264) < 4) & (lengths < 1)).any()
-    distribution_print = masks["distribution"] > 0
-    for f in np.linspace(0, 1, 17):
-        points = (1-f)*branches[:, :2] + f*branches[:, 2:]
-        ix, iy = np.floor(points - [x0, y0]).astype(int).T
-        assert np.logical_or.reduce([distribution_print[iy+dy, ix+dx]
-                                    for dx in (-1, 0, 1) for dy in (-1, 0, 1)]).all()
-    print("PASS · additional distribution lines follow the registered print, retain gaps and include sub-mile marks around Duarte")
-    both = np.array(Image.open(BytesIO(b64decode(network["images"]["both"]))))
-    assert np.array_equal(both[:,:,3], np.maximum(masks["transmission"],masks["distribution"]))
-    shared = (masks["transmission"]>0) & (masks["distribution"]>0)
-    assert shared.any() and np.all(both[shared,:3] == [45,54,112])
-    print("PASS · both SCE route images registered in California Albers, complete record batches, 48 independent geographic checks")
-    print("PASS · both regional route drawings cross mile cells on independent bearings and agree with the registered SCE print")
+        original, registration = source_paths(kind)
+        assert report == json.loads((RAW / registration).read_bytes()) and report["source"] == LAYERS[kind]
+        assert report["records"] > 0 and report["batches"] == math.ceil(report["records"]/750)
+        assert report["dpi"] == DPI and report["scaleDenominator"] == 63360 * DPI / SAMPLES
+        assert report["geographicChecks"] == 24 and report["bounds"] == network["bounds"]
+        data = (OUT / report["file"]).read_bytes()
+        assert data == (RAW / original).read_bytes() and sha256(data).hexdigest() == report["sha256"]
+        with Image.open(OUT / report["file"]) as image:
+            assert image.format == "PNG" and image.size == ((x1-x0)*SAMPLES, (y1-y0)*SAMPLES)
+            assert image.convert("RGBA").getchannel("A").getextrema() == (0, 255)
+    print("PASS · both published overlays equal the original DRPEP map exports, with 48 source geography checks")
     assert counts["sourceCount"] == 884 and sum(r["count"] for r in counts["areas"]) == counts["included"]
     assert sum(r[local["fields"]["substations"]["index"]] for r in powers["rows"]) == counts["included"]
     assert np.all((col["portalFire3"] >= 0) & (col["portalFire3"] <= 10000))
@@ -503,6 +438,14 @@ def check():
     # Reread the portable artifact as an independent WGS84 feature collection.
     with zipfile.ZipFile(OUT / "SCE-one-mile-hexes.zip") as z:
         assert z.testzip() is None
+        for report in network["layers"].values():
+            assert sha256(z.read(report["file"])).hexdigest() == report["sha256"]
+            stem = report["file"].removesuffix(".png")
+            dx, ry, rx, dy, cx, cy = map(float, z.read(stem + ".pgw").splitlines())
+            assert dx == -dy == MILE / network["samplesPerMile"] and rx == ry == 0
+            assert np.allclose([cx-dx/2, cy-dy/2], [network["bounds"][0]*MILE, -network["bounds"][1]*MILE])
+            from pyproj import CRS
+            assert CRS.from_wkt(z.read(stem + ".prj").decode()).to_epsg() == 3310
         features = json.loads(z.read("sce-one-mile.geojson"))["features"]
         assert len(features) == len(row)
         assert all(

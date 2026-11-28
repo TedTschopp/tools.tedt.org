@@ -75,8 +75,6 @@ def inputs():
     urls.update(capture())
     from grid_network import capture as grid_renderings
     urls.update(grid_renderings())
-    from grid_ink import capture as grid_symbols
-    urls.update(grid_symbols())
     for key, (service, layer_id, fields, batch_size) in SPATIAL_LAYERS.items():
         layer = f"{DRP}/{service}/FeatureServer/{layer_id}"
         urls[f"drpep/hex/{key}/schema.json"] = layer + "?f=json"

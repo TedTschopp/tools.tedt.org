@@ -29,7 +29,7 @@ export function paintCivTerrain(ctx, cells, world, scale, water, pixelRatio) {
   const Rpx = R * scale;
   ctx.save();
   ctx.scale(UNIT, UNIT);
-  drawTerrainGlyphs(ctx, cells, world, { Rpx, s: scale * UNIT, pixelRatio });
+  drawTerrainGlyphs(ctx, cells, world, { Rpx, s: scale * UNIT, pixelRatio, patternScale: 20 * UNIT });
   if (water && cells.some((j) => world.water[j])) {
     drawWaterGlyphs(ctx, cells, world, { Rpx, s: scale * UNIT });
   }
