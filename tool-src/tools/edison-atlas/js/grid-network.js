@@ -1,81 +1,66 @@
 export const gridKinds = ["substations", "transmission", "distribution"];
 export const gridNames = {substations:"Substations", transmission:"Transmission", distribution:"Distribution"};
 const kinds = ["transmission", "distribution"];
-const colors = ["#803758", "#126464", "#2d3670"];
-const tileMiles = 24;
+const colors = {transmission:"#803758", distribution:"#126464"};
 
-export function gridScaleNote(scale, hasStrokes) {
-  if (!hasStrokes || scale <= 1) return "SCE route coverage · 1 mile per pixel";
-  return scale < 12 ? "SCE routes · one-mile resolution" : "One-mile routes · dots mark other covered miles";
+export function showsRouteAlignments(scale, tiles) {
+  return Boolean(tiles) && scale >= 3;
 }
 
-// Build the symbol sheets once. Each stamp describes only its own source mile.
-// The four paths are transmission, transmission in a shared mile, distribution,
-// and distribution in a shared mile. Paths keep their identity when filters change.
-function makeSheets(ink, bounds) {
-  const [left, top, right, bottom] = bounds;
-  const width = right - left, height = bottom - top;
-  const columns = Math.ceil(width / tileMiles);
-  const both = new Uint8Array(width * height);
-  const sheets = new Map();
-  const makePaths = () => Array.from({length:4}, () => new Path2D());
-  const pointsPerSide = ink.divisions + 1, points = pointsPerSide ** 2;
+export function gridScaleNote(scale, tiles) {
+  return showsRouteAlignments(scale, tiles) ? "DRPEP regional routes · tint shows coverage" :
+    "DRPEP route coverage · 1 mile per pixel";
+}
+
+// The tile origin compresses the drawing and supports culling. The endpoints
+// are geographic map coordinates; they need not fall on any tile or hex grid.
+function makeSheets(corridors) {
+  const tiles = {transmission:[], distribution:[]};
+  const whole = {transmission:new Path2D(), distribution:new Path2D()};
   for (const kind of kinds) {
-    const {cells} = ink[kind];
-    for (let i = 0; i < cells.length; i += 2) both[cells[i]]++;
-  }
-  for (const [layer, kind] of kinds.entries()) {
-    const {glyphs, cells} = ink[kind];
-    const stamps = glyphs.map(glyph => glyph.flatMap(code => {
-      const a = Math.floor(code / points), b = code % points;
-      return [a % pointsPerSide, Math.floor(a / pointsPerSide),
-              b % pointsPerSide, Math.floor(b / pointsPerSide)].map(v => v / ink.divisions);
-    }));
-    for (let i = 0; i < cells.length; i += 2) {
-      const id = cells[i], col = id % width, row = Math.floor(id / width);
-      const tx = Math.floor(col / tileMiles), ty = Math.floor(row / tileMiles);
-      const key = ty * columns + tx;
-      let sheet = sheets.get(key);
-      if (!sheet) {
-        sheet = {x:left + tx * tileMiles, y:top + ty * tileMiles, paths:makePaths()};
-        sheets.set(key, sheet);
+    for (const [ox, oy, segments] of corridors[kind]) {
+      const path = new Path2D();
+      let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
+      for (let i = 0; i < segments.length; i += 4) {
+        const x = (ox + segments[i]) / corridors.units, y = (oy + segments[i+1]) / corridors.units;
+        const xx = (ox + segments[i+2]) / corridors.units, yy = (oy + segments[i+3]) / corridors.units;
+        path.moveTo(x, y);
+        path.lineTo(xx, yy);
+        xmin = Math.min(xmin, x, xx); ymin = Math.min(ymin, y, yy);
+        xmax = Math.max(xmax, x, xx); ymax = Math.max(ymax, y, yy);
       }
-      const path = sheet.paths[layer * 2 + (both[id] === 2 ? 1 : 0)];
-      const x = left + col, y = top + row, stamp = stamps[cells[i + 1]];
-      if (!stamp.length) {
-        // A round pen tap retains occupied miles where the source line collapses.
-        path.moveTo(x + 0.5, y + 0.5);
-        path.lineTo(x + 0.501, y + 0.5);
-      } else {
-        for (let j = 0; j < stamp.length; j += 4) {
-          path.moveTo(x + stamp[j], y + stamp[j + 1]);
-          path.lineTo(x + stamp[j + 2], y + stamp[j + 3]);
-        }
-      }
+      tiles[kind].push({xmin, ymin, xmax, ymax, path});
+      whole[kind].addPath(path);
     }
   }
-  const tiles = [...sheets.values()], whole = makePaths();
-  for (const tile of tiles) tile.paths.forEach((path, i) => whole[i].addPath(path));
   return {tiles, whole};
 }
 
-export async function loadGridImages(network) {
-  const [x0,y0,x1,y1] = network.bounds;
+async function readImages(encodedImages, bounds, samplesPerMile) {
+  const [x0,y0,x1,y1] = bounds;
   const images = {};
-  await Promise.all(Object.entries(network.images).map(async ([key, encoded]) => {
+  await Promise.all(Object.entries(encodedImages).map(async ([key, encoded]) => {
     const img = new Image();
     img.src = "data:image/png;base64," + encoded;
     await img.decode();
-    if (img.naturalWidth !== x1-x0 || img.naturalHeight !== y1-y0)
-      throw new Error("The grid image does not match its one-mile map registration");
+    if (img.naturalWidth !== (x1-x0)*samplesPerMile || img.naturalHeight !== (y1-y0)*samplesPerMile)
+      throw new Error("The grid image does not match its geographic registration");
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     canvas.getContext("2d").drawImage(img,0,0);
     images[key] = canvas;
   }));
-  const sheets = network.ink ? makeSheets(network.ink, network.bounds) : {};
-  return {images, bounds:network.bounds, ...sheets};
+  return images;
+}
+
+export async function loadGridImages(network) {
+  const [images, coverage] = await Promise.all([
+    readImages(network.images, network.bounds, 1),
+    network.routeCoverage && readImages(network.routeCoverage.images, network.bounds, network.routeCoverage.samplesPerMile),
+  ]);
+  const sheets = network.corridors ? makeSheets(network.corridors) : {};
+  return {images, coverage, bounds:network.bounds, ...sheets};
 }
 
 export function drawGridLines(c, grid, filters, scale, boundary, view) {
@@ -85,32 +70,50 @@ export function drawGridLines(c, grid, filters, scale, boundary, view) {
   if (view && (view.x1 < x0 || view.x0 > x1 || view.y1 < y0 || view.y0 > y1)) return;
   c.save();
   if (boundary) c.clip(boundary, "evenodd");
-  if (!grid.tiles || scale <= 1) {
+  const image = grid.images[t && d ? "both" : t ? "transmission" : "distribution"];
+  if (!showsRouteAlignments(scale, grid.tiles)) {
     // Average coverage only when several source miles must share a display pixel.
     c.imageSmoothingEnabled = c.getTransform().a < 1;
     c.imageSmoothingQuality = "high";
-    c.drawImage(grid.images[t && d ? "both" : t ? "transmission" : "distribution"], x0,y0,x1-x0,y1-y0);
+    c.drawImage(image, x0,y0,x1-x0,y1-y0);
   } else {
-    const full = !view || (view.x1-view.x0 >= x1-x0 && view.y1-view.y0 >= y1-y0);
-    const visible = full ? [grid.whole] : grid.tiles.filter(tile =>
-      tile.x <= view.x1 + 1 && tile.x + tileMiles >= view.x0 - 1 &&
-      tile.y <= view.y1 + 1 && tile.y + tileMiles >= view.y0 - 1).map(tile => tile.paths);
-    c.lineCap = "round";
-    const pens = [];
-    if (d) pens.push([2, colors[1], 1.25], [3, t ? colors[2] : colors[1], 1.25]);
-    if (t) pens.push([0, colors[0], 1.8], [1, d ? colors[2] : colors[0], 1.8]);
-    // An ivory hairline separates the inks from roads, rivers and detailed terrain.
-    if (scale >= 3) {
-      c.strokeStyle = "rgba(255,248,221,.84)";
-      for (const [group, , width] of pens) {
-        c.lineWidth = (width + 1.25) / scale;
-        for (const paths of visible) c.stroke(paths[group]);
+    // The faint background accounts for short branches that only resolve as
+    // coverage at regional scale. It never positions, clips or colors a path.
+    c.save();
+    c.imageSmoothingEnabled = true;
+    const opacity = c.globalAlpha;
+    if (grid.coverage) {
+      for (const kind of kinds) {
+        if (!filters.has(kind)) continue;
+        c.globalAlpha = opacity * (kind === "distribution" ? 0.22 : 0.28);
+        c.drawImage(grid.coverage[kind], x0,y0,x1-x0,y1-y0);
       }
+    } else {
+      c.globalAlpha = opacity * 0.13;
+      c.drawImage(image, x0,y0,x1-x0,y1-y0);
     }
-    for (const [group, color, width] of pens) {
+    c.restore();
+    const full = !view || (view.x0 <= x0 && view.y0 <= y0 && view.x1 >= x1 && view.y1 >= y1);
+    const margin = 2 / scale;
+    const pens = [];
+    for (const kind of kinds) {
+      if (!filters.has(kind)) continue;
+      const paths = full ? [grid.whole[kind]] : grid.tiles[kind].filter(tile =>
+        tile.xmin <= view.x1 + margin && tile.xmax >= view.x0 - margin &&
+        tile.ymin <= view.y1 + margin && tile.ymax >= view.y0 - margin).map(tile => tile.path);
+      pens.push({paths, color:colors[kind], width:kind === "distribution" ? 1.25 : d ? 2.4 : 1.8});
+    }
+    c.lineCap = "round";
+    c.strokeStyle = "rgba(255,248,221,.84)";
+    for (const {paths, width} of pens) {
+      c.lineWidth = (width + 1.25) / scale;
+      for (const path of paths) c.stroke(path);
+    }
+    // A slimmer teal stroke leaves the plum casing visible on shared routes.
+    for (const {paths, color, width} of pens) {
       c.strokeStyle = color;
       c.lineWidth = width / scale;
-      for (const paths of visible) c.stroke(paths[group]);
+      for (const path of paths) c.stroke(path);
     }
   }
   c.restore();

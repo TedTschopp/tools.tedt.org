@@ -486,7 +486,7 @@ test('metro ribbon hit targets stay clear of overlapping utility icons at region
 test('the territory map opens with separately switchable grid lines and clickable substation symbols', async ({page}) => {
   await page.goto('/edison-atlas/');
   const legend = page.locator('#legend');
-  await expect(legend).toContainText('one-mile resolution');
+  await expect(legend).toContainText('DRPEP route coverage');
   const panel = page.locator('#utility-panel');
   await page.locator('#utility-menu').click();
   for (const kind of ['transmission', 'distribution', 'substations']) {
@@ -531,11 +531,12 @@ test('the territory map opens with separately switchable grid lines and clickabl
   await page.reload();
   await expect(side.locator('.lens-callout strong')).toContainText(hit.count + ' substation record');
   await page.goto('/edison-atlas/#lens=terrain&x=120.131&y=265.228&z=30');
-  await expect(legend.locator('#grid-scale-note')).toHaveText('One-mile routes · dots mark other covered miles');
+  await expect(legend.locator('#grid-scale-note')).toHaveText('DRPEP regional routes · tint shows coverage');
+  await expect(legend.locator('#grid-coverage-overlap')).toBeHidden();
   await expect(legend).toContainText('Transmission');
   await expect(legend).toContainText('Distribution');
   await page.getByRole('button', {name:'Fit full territory',exact:true}).click();
-  await expect(legend.locator('#grid-scale-note')).toHaveText('SCE routes · one-mile resolution');
+  await expect(legend.locator('#grid-scale-note')).toHaveText('DRPEP route coverage · 1 mile per pixel');
 });
 
 test('the route overlay preserves the location of every source pixel at the atlas projection bounds', async ({page}) => {
@@ -569,11 +570,11 @@ test('the route overlay preserves the location of every source pixel at the atla
   expect(comparison).toEqual({projection:3310,pixel:1,swaps:[0,0,0]});
 });
 
-test('actual one-mile route strokes keep their screen width during zoom', async ({page}) => {
+test('off-grid DRPEP strokes keep their geographic alignment and screen width across hexes and zooms', async ({page}) => {
   await page.goto('/edison-atlas/');
   await expect(page.locator('#loading')).toBeHidden();
   const results = await page.evaluate(async () => {
-    const {drawGridLines} = await import(new URL('js/grid-network.js',document.baseURI).href);
+    const {drawGridLines,loadGridImages} = await import(new URL('js/grid-network.js',document.baseURI).href);
     const {HexMap} = await import(new URL('js/map.js',document.baseURI).href);
     const original = HexMap.prototype.setLens;
     let map: any;
@@ -581,32 +582,46 @@ test('actual one-mile route strokes keep their screen width during zoom', async 
       HexMap.prototype.setLens = function(...args: any[]) { map = this; return original.apply(this,args); };
       document.querySelector<HTMLButtonElement>('#side-body [data-lens="terrain"]')!.click();
     } finally { HexMap.prototype.setLens = original; }
-    const {bounds,ink} = map.m.portals.network, stride = bounds[2]-bounds[0];
-    const n = ink.divisions+1, points = n*n, mid = ink.divisions/2;
+    const network = map.m.portals.network, corridors = network.corridors, unit = corridors.units;
     const widths: number[] = [];
     for (const kind of ['transmission','distribution']) {
-      const {cells,glyphs} = ink[kind];
-      // Find a real horizontal source symbol spanning the middle of its mile.
-      const straight = glyphs.map((glyph: number[]) => glyph.some(code => {
-        const a=Math.floor(code/points), b=code%points;
-        return Math.floor(a/n)===mid && Math.floor(b/n)===mid && a%n<=1 && b%n>=mid;
-      }) && glyph.every(code => Math.floor(Math.floor(code/points)/n)===mid && Math.floor((code%points)/n)===mid));
-      const i = cells.findIndex((id: number, i: number) => i%2===1 && straight[id]);
-      if (i<1) throw Error('Missing horizontal route control');
-      const cell = cells[i-1], x = bounds[0] + cell%stride, y = bounds[1] + Math.floor(cell/stride);
-      const clip = new Path2D(); clip.rect(x,y,1,1);
+      // Isolate an actual oblique stroke extending across a mile boundary.
+      // Register the scan to its source position, before applying the renderer.
+      let sample: number[][] | undefined;
+      for (const [ox,oy,segments] of corridors[kind]) {
+        for (let i=0;i<segments.length;i+=4) {
+          const coords = segments.slice(i,i+4);
+          const a=(ox+coords[0])/unit, b=(oy+coords[1])/unit;
+          const u=(ox+coords[2])/unit, v=(oy+coords[3])/unit;
+          if (Math.hypot(u-a,v-b)<0.4 || Math.abs(u-a)<0.1 || Math.abs(v-b)<0.1 ||
+              Math.abs(Math.abs(u-a)-Math.abs(v-b))<0.05) continue;
+          if (Math.floor(a)===Math.floor(u) && Math.floor(b)===Math.floor(v)) continue;
+          sample=[[ox,oy],coords,[a,b,u,v]]; break;
+        }
+        if (sample) break;
+      }
+      if (!sample) throw Error('Missing oblique corridor control');
+      const [[ox,oy],coords,[a,b,u,v]]=sample;
+      const fixture={...corridors,transmission:[],distribution:[],[kind]:[[ox,oy,coords]]};
+      const grid=await loadGridImages({...network,corridors:fixture});
+      const x=(a+u)/2,y=(b+v)/2,len=Math.hypot(u-a,v-b), cos=(u-a)/len,sin=(v-b)/len;
       for (const dpr of [1,2]) for (const scale of [6,18,42]) {
         const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64*dpr;
         const c = canvas.getContext('2d')!, px = scale*dpr, ctr = 32*dpr;
-        c.setTransform(px,0,0,px,ctr-(x+0.375)*px,ctr-(y+0.5)*px);
-        drawGridLines(c,map.powerGrid,new Set([kind]),scale,clip,{x0:x,x1:x+1,y0:y,y1:y+1});
+        c.setTransform(px*cos,-px*sin,px*sin,px*cos,ctr-px*(cos*x+sin*y),ctr-px*(-sin*x+cos*y));
+        drawGridLines(c,grid,new Set([kind]),scale,null,{x0:x-1,x1:x+1,y0:y-1,y1:y+1});
         const scan = c.getImageData(ctr,0,1,canvas.height).data;
         let visible = 0;
-        for (let p=3;p<scan.length;p+=4) if (scan[p]>20) visible++;
+        if (scan[4*ctr+3]<170) throw Error('Route moved away from the DRPEP control');
+        for (let p=3;p<scan.length;p+=4) if (scan[p]>65) visible++;
         widths.push(visible/dpr);
       }
     }
     map.go(119,264,14/map.base); map.draw();
+    const drawn = map.powerGrid.frame, cell = map.cellAt(119,264), hexGrid = map.opts.grid;
+    map.opts.grid = !hexGrid; map.draw();
+    const independent = cell >= 0 && map.cellAt(119,264) === cell && drawn === map.powerGrid.frame;
+    map.opts.grid = hexGrid; map.draw();
     map.zoom(1.2);
     const stroke = CanvasRenderingContext2D.prototype.stroke, widthsDuringPreview: number[] = [];
     try {
@@ -617,14 +632,15 @@ test('actual one-mile route strokes keep their screen width during zoom', async 
       };
       map.draw(false);
     } finally { CanvasRenderingContext2D.prototype.stroke = stroke; }
-    return {widths, cachedTerrain:map.landscape.s!==map.scale,
+    return {widths, independent, cachedTerrain:map.landscape.s!==map.scale,
       nativeGrid:map.powerGrid.frame.px===map.scale*map.dpr, widthsDuringPreview};
   });
   expect(results.widths).toHaveLength(12);
+  expect(results.independent).toBe(true);
   for (const width of results.widths) { expect(width).toBeGreaterThanOrEqual(2); expect(width).toBeLessThanOrEqual(4); }
   expect(results.cachedTerrain).toBe(true);
   expect(results.nativeGrid).toBe(true);
   expect(results.widthsDuringPreview.length).toBeGreaterThan(0);
   for (const width of results.widthsDuringPreview)
-    expect(Math.min(Math.abs(width-1.25),Math.abs(width-1.8))).toBeLessThan(0.001);
+    expect(Math.min(Math.abs(width-1.25),Math.abs(width-2.4))).toBeLessThan(0.001);
 });

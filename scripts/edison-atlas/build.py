@@ -132,7 +132,7 @@ def main():
     )
     portals = sce_reports()
     portals["network"] = route_images()
-    portals["network"]["ink"] = route_ink()
+    portals["network"]["corridors"] = route_ink()
     add_substations(portals, local)
     portals["cooling"], local_columns["sceCooling"] = cooling_centers(
         local, polygons, col, row

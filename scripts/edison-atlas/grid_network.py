@@ -16,7 +16,7 @@ import shapely as sh
 from affine import Affine
 from fetch import MILE, RAW
 from geography import territory
-from PIL import Image
+from PIL import Image, ImageFilter
 from rasterio.features import rasterize
 
 BASE = "https://drpep.sce.com/arcgis_server/rest/services/Hosted/"
@@ -61,6 +61,10 @@ def request(url, fields=None, binary=False):
 
 def filename(kind):
     return f"drpep/grid-{kind}-route-image.json"
+
+
+def print_filename(kind):
+    return f"drpep/grid-{kind}-regional-print.json"
 
 
 def map_bounds(land):
@@ -292,7 +296,9 @@ def render_batch(layer, fid, bounds, batch):
 
 def capture():
     sources = {filename(k): u + "/query" for k, u in LAYERS.items()}
-    todo = {k: u for k, u in LAYERS.items() if not (RAW / filename(k)).exists()}
+    sources.update({print_filename(k): u + "/query" for k, u in LAYERS.items()})
+    todo = {k: u for k, u in LAYERS.items()
+            if not (RAW / filename(k)).exists() or not (RAW / print_filename(k)).exists()}
     if not todo:
         return sources
     land = territory()
@@ -361,8 +367,23 @@ def capture():
         }
         dest = RAW / filename(kind)
         dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.exists() and json.loads(dest.read_bytes()) != obj:
+            raise ValueError("The regional print differs from the archived SCE overview")
+        if not dest.exists():
+            temp = dest.with_suffix(".part")
+            temp.write_text(json.dumps(obj, separators=(",", ":")))
+            temp.replace(dest)
+        # Retain the actual printed footprint between mile-cell centers for
+        # the zoomed map. One-mile spatial averaging merges tightly packed ink.
+        # This is continuous coverage, separate from the foreground route pen.
+        radius = SUBPIXELS / math.sqrt(8 * math.log(2))
+        picture = Image.fromarray(combined.astype(np.uint8) * 255).filter(ImageFilter.GaussianBlur(radius))
+        coverage = {"bounds":bounds, "records":total, "samplesPerMile":SUBPIXELS, "supportMiles":1,
+                    "overviewSha256":hashlib.sha256(dest.read_bytes()).hexdigest(),
+                    "alpha":png(np.array(picture))}
+        dest = RAW / print_filename(kind)
         temp = dest.with_suffix(".part")
-        temp.write_text(json.dumps(obj, separators=(",", ":")))
+        temp.write_text(json.dumps(coverage, separators=(",", ":")))
         temp.replace(dest)
         print(
             kind,
@@ -395,12 +416,31 @@ def route_images():
     palette[(t > 0) & (d > 0)] = COLORS["shared"]
     images = {k: color_image(a, COLORS[k]) for k, a in data.items()}
     images["both"] = color_image(np.maximum(t, d), palette)
+    x0, y0, x1, y1 = bounds
+    sample = MILE / SUBPIXELS
+    footprint = rasterize(
+        [(territory(), 1)], out_shape=((y1-y0)*SUBPIXELS, (x1-x0)*SUBPIXELS),
+        transform=Affine(sample, 0, x0*MILE, 0, -sample, -y0*MILE),
+        all_touched=True, dtype="uint8",
+    )
+    coverage = {}
+    for kind in LAYERS:
+        field = json.loads((RAW / print_filename(kind)).read_bytes())
+        if (field["bounds"] != bounds or field["samplesPerMile"] != SUBPIXELS
+                or field["supportMiles"] != 1 or field["records"] != records[kind]["records"]
+                or field["overviewSha256"] != hashlib.sha256((RAW / filename(kind)).read_bytes()).hexdigest()):
+            raise ValueError("Incompatible registration for DRPEP's regional print")
+        density = np.array(Image.open(io.BytesIO(base64.b64decode(field["alpha"]))))
+        if density.shape != footprint.shape:
+            raise ValueError("Incorrect dimensions for DRPEP's regional print")
+        coverage[kind] = color_image(density * footprint, COLORS[kind])
     return {
         "projection": 3310,
         "pixelMiles": 1,
         "bounds": bounds,
         "layers": records,
         "images": images,
+        "routeCoverage": {"samplesPerMile":SUBPIXELS, "images":coverage},
     }
 
 
