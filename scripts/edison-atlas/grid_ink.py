@@ -3,21 +3,18 @@
 import hashlib
 import json
 import math
-from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import shapely as sh
 
+from grid_drawing import DRAWING_UNITS, distinct_strokes, tiles_for
 from fetch import MILE, RAW
 from geography import parts, territory
-from grid_network import LAYERS, filename, request
+from grid_network import BRANCH_FILE, LAYERS, SUBPIXELS, filename, print_filename, request
 
 
 SUPPORT_MILES = 1
-TILE_MILES = 24
-# Fixed-point units encode the illustration, after geographic generalization.
-DRAWING_UNITS = 64
 
 
 def ink_file(kind):
@@ -81,35 +78,6 @@ def read_batch(layer, ids, field):
     return drawing
 
 
-def tiles_for(drawing, land, bounds):
-    left, top, _, _ = bounds
-    tiles = defaultdict(set)
-    lines = [sh.LineString(stroke) for stroke in drawing]
-    for clipped in sh.intersection(lines, land):
-        for part in parts(clipped, "LineString"):
-            pts = np.rint(sh.get_coordinates(part) * DRAWING_UNITS).astype(int).tolist()
-            for a, b in zip(pts, pts[1:]):
-                if a == b:
-                    continue
-                # A sheet groups drawing commands for viewport culling. Its
-                # actual bounds include every endpoint, including overhangs.
-                tx = math.floor(((a[0] + b[0]) / (2 * DRAWING_UNITS) - left) / TILE_MILES)
-                ty = math.floor(((a[1] + b[1]) / (2 * DRAWING_UNITS) - top) / TILE_MILES)
-                first, last = sorted((a, b))
-                tiles[tx, ty].add((*first, *last))
-    result = []
-    for (tx, ty), segments in sorted(tiles.items()):
-        ox = (left + tx * TILE_MILES) * DRAWING_UNITS
-        oy = (top + ty * TILE_MILES) * DRAWING_UNITS
-        strokes = []
-        for x, y, xx, yy in sorted(segments):
-            strokes.extend((x-ox, y-oy, xx-ox, yy-oy))
-        result.append([ox, oy, strokes])
-    if not result:
-        raise ValueError("The public map returned no regional corridors inside SCE")
-    return result
-
-
 def capture():
     sources = {}
     land = None
@@ -156,6 +124,27 @@ def route_ink():
                 or stored["supportMiles"] != SUPPORT_MILES):
             raise ValueError("Regional drawing and overview have different source registrations")
         graphic[kind] = stored["tiles"]
+    # The overview, regional lines, and additional close-up lines share one
+    # geographic registration. Only the distribution layer gains a detail level.
+    branch = json.loads((RAW / BRANCH_FILE).read_bytes())
+    picture = (RAW / print_filename("distribution")).read_bytes()
+    if (branch["projection"] != 3310 or branch["units"] != DRAWING_UNITS
+            or branch["printSha256"] != hashlib.sha256(picture).hexdigest()
+            or branch["supportMiles"] != SUPPORT_MILES or branch["samplesPerMile"] != SUBPIXELS
+            or branch["records"] != json.loads(picture)["records"]):
+        raise ValueError("Distribution branches and the regional print have different registrations")
+    def segments(sheets):
+        return np.vstack([(np.asarray(coords).reshape(-1, 4) + [ox, oy, ox, oy]) / DRAWING_UNITS
+                          for ox, oy, coords in sheets])
+    keep = distinct_strokes(segments(branch["tiles"]), segments(graphic["distribution"]), 0.35)
+    offset = 0
+    graphic["branches"] = []
+    for ox, oy, coords in branch["tiles"]:
+        rows = np.asarray(coords).reshape(-1, 4)
+        visible = rows[keep[offset:offset + len(rows)]]
+        if len(visible):
+            graphic["branches"].append([ox, oy, visible.ravel().tolist()])
+        offset += len(rows)
     return graphic
 
 

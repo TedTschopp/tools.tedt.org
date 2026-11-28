@@ -902,7 +902,7 @@ function legend() {
       '</div><small id="utility-legend-scale">' +
       esc(utilityScaleText()) +
       "</small>" + (map.gridFilters.has("transmission") || map.gridFilters.has("distribution") ?
-        '<small id="grid-scale-note">' + gridScaleNote(map.scale, map.powerGrid.tiles) + '</small>' : "") + "</div>"
+        '<small id="grid-scale-note">' + gridScaleNote(map.scale, map.powerGrid.tiles, map.gridFilters) + '</small>' : "") + "</div>"
     : "";
   const shapeLayer = map.sourceAreas.layer(l);
   const switcher = shapeLayer
@@ -949,7 +949,7 @@ function updateText(element, value) {
 function updateGridLegend() {
   const note = $("grid-scale-note");
   if (!note) return;
-  updateText(note, gridScaleNote(map.scale, map.powerGrid.tiles));
+  updateText(note, gridScaleNote(map.scale, map.powerGrid.tiles, map.gridFilters));
   const overlap = $("grid-coverage-overlap");
   if (overlap) overlap.hidden = showsRouteAlignments(map.scale, map.powerGrid.tiles);
 }
@@ -1755,7 +1755,7 @@ function snapshot() {
       c.fillStyle = "#d8e1c9"; c.fillText("Both in one mile",gx+19,h+110);
       gx += c.measureText("Both in one mile").width + 35;
     }
-    if (gx > 15) c.fillText(gridScaleNote(map.scale, map.powerGrid.tiles),gx,h+110,w-gx-15);
+    if (gx > 15) c.fillText(gridScaleNote(map.scale, map.powerGrid.tiles, map.gridFilters),gx,h+110,w-gx-15);
   }
   c.strokeStyle = "#fbf7df";
   c.lineWidth = 1.5;

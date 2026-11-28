@@ -1,24 +1,28 @@
 export const gridKinds = ["substations", "transmission", "distribution"];
 export const gridNames = {substations:"Substations", transmission:"Transmission", distribution:"Distribution"};
 const kinds = ["transmission", "distribution"];
-const colors = {transmission:"#803758", distribution:"#126464"};
+const colors = {transmission:"#803758", distribution:"#126464", branches:"#287975"};
+const branchScale = 20; // CSS pixels across a one-mile hex
 
 export function showsRouteAlignments(scale, tiles) {
   return Boolean(tiles) && scale >= 3;
 }
 
-export function gridScaleNote(scale, tiles) {
-  return showsRouteAlignments(scale, tiles) ? "DRPEP regional routes · tint shows coverage" :
-    "DRPEP route coverage · 1 mile per pixel";
+export function gridScaleNote(scale, tiles, filters) {
+  if (!showsRouteAlignments(scale, tiles)) return "DRPEP route coverage · 1 mile per pixel";
+  if (!filters?.has("distribution") || !tiles.branches?.length) return "DRPEP regional routes · tint shows coverage";
+  return scale >= branchScale ? "DRPEP routes · shorter distribution branches shown" :
+    "DRPEP regional routes · zoom in for shorter branches";
 }
 
 // The tile origin compresses the drawing and supports culling. The endpoints
 // are geographic map coordinates; they need not fall on any tile or hex grid.
 function makeSheets(corridors) {
-  const tiles = {transmission:[], distribution:[]};
-  const whole = {transmission:new Path2D(), distribution:new Path2D()};
-  for (const kind of kinds) {
-    for (const [ox, oy, segments] of corridors[kind]) {
+  const tiles = {}, whole = {};
+  for (const kind of [...kinds, "branches"]) {
+    tiles[kind] = [];
+    whole[kind] = new Path2D();
+    for (const [ox, oy, segments] of corridors[kind] || []) {
       const path = new Path2D();
       let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
       for (let i = 0; i < segments.length; i += 4) {
@@ -77,15 +81,15 @@ export function drawGridLines(c, grid, filters, scale, boundary, view) {
     c.imageSmoothingQuality = "high";
     c.drawImage(image, x0,y0,x1-x0,y1-y0);
   } else {
-    // The faint background accounts for short branches that only resolve as
-    // coverage at regional scale. It never positions, clips or colors a path.
+    // The complete print still accounts for branches that merge at this scale.
+    const branches = d && grid.tiles.branches?.length && scale >= branchScale;
     c.save();
     c.imageSmoothingEnabled = true;
     const opacity = c.globalAlpha;
     if (grid.coverage) {
       for (const kind of kinds) {
         if (!filters.has(kind)) continue;
-        c.globalAlpha = opacity * (kind === "distribution" ? 0.22 : 0.28);
+        c.globalAlpha = opacity * (kind === "transmission" ? 0.28 : branches ? 0.10 : 0.22);
         c.drawImage(grid.coverage[kind], x0,y0,x1-x0,y1-y0);
       }
     } else {
@@ -96,17 +100,18 @@ export function drawGridLines(c, grid, filters, scale, boundary, view) {
     const full = !view || (view.x0 <= x0 && view.y0 <= y0 && view.x1 >= x1 && view.y1 >= y1);
     const margin = 2 / scale;
     const pens = [];
-    for (const kind of kinds) {
-      if (!filters.has(kind)) continue;
+    for (const kind of branches ? ["branches", ...kinds] : kinds) {
+      if (kind !== "branches" && !filters.has(kind)) continue;
       const paths = full ? [grid.whole[kind]] : grid.tiles[kind].filter(tile =>
         tile.xmin <= view.x1 + margin && tile.xmax >= view.x0 - margin &&
         tile.ymin <= view.y1 + margin && tile.ymax >= view.y0 - margin).map(tile => tile.path);
-      pens.push({paths, color:colors[kind], width:kind === "distribution" ? 1.25 : d ? 2.4 : 1.8});
+      const width = kind === "transmission" ? (d ? 2.4 : 1.8) : kind === "distribution" ? 1.25 : 1.05;
+      pens.push({paths, color:colors[kind], width, halo:kind === "branches" ? 0.85 : 1.25});
     }
     c.lineCap = "round";
     c.strokeStyle = "rgba(255,248,221,.84)";
-    for (const {paths, width} of pens) {
-      c.lineWidth = (width + 1.25) / scale;
+    for (const {paths, width, halo} of pens) {
+      c.lineWidth = (width + halo) / scale;
       for (const path of paths) c.stroke(path);
     }
     // A slimmer teal stroke leaves the plum casing visible on shared routes.
