@@ -1,7 +1,46 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, type Page} from '@playwright/test';
 import {routeHeaderAssets} from '../shared-header.mjs';
 
-test.beforeEach(async ({page}) => { await routeHeaderAssets(page); });
+const printJob = /\/PrintingTools\/GPServer\/[^/]+\/execute$/;
+const sourceQuery = /drpep\.sce\.com\/arcgis_server\/rest\/services\/Hosted\/[^/]+\/FeatureServer\/\d+\/query\?/;
+const drawingOrigin = 'https://utility.arcgisonline.com';
+const savedView = '/edison-atlas/#lens=terrain&x=123.411&y=269.659&z=60.000&layers=utility%2Cplaces%2Croads%2Cwater%2Cgrid%2Cart';
+
+// Run the interactive tests without depending on the public rendering service.
+// Each fixture is a transparent registration chart in the requested dimensions.
+async function routePrints(page: Page) {
+  const drawings = new Map<string, {width:number,height:number,distribution:boolean}>();
+  const headers = {'Access-Control-Allow-Origin':'*'};
+  await page.route(/drpep\.sce\.com\/arcgis_server\/rest\/services\/Hosted\/[^/]+\/FeatureServer\/\d+\?f=json$/,
+    route=>route.fulfill({headers,json:{maxRecordCount:2000}}));
+  await page.route(sourceQuery, route=>route.fulfill({headers,json:{count:32}}));
+  await page.route(printJob, async route => {
+    const params = new URLSearchParams(route.request().postData() ?? '');
+    const map = JSON.parse(params.get('Web_Map_as_JSON')!);
+    const [width,height] = map.exportOptions.outputSize;
+    const url = drawingOrigin + '/test-edison-drawings/' + drawings.size + '.png';
+    drawings.set(url,{width,height,distribution:map.operationalLayers[0].url.includes('Distribution_circuits')});
+    await route.fulfill({headers,json:{messages:[], results:[{value:{url}}]}});
+  });
+  await page.route(drawingOrigin + '/test-edison-drawings/**', async route => {
+    const image = drawings.get(route.request().url())!;
+    const png = await page.evaluate(({width,height,distribution}) => {
+      const c = document.createElement('canvas');
+      c.width=width; c.height=height;
+      const ctx=c.getContext('2d')!;
+      ctx.fillStyle=distribution ? '#0000ff' : '#ffaa00';
+      const step=distribution ? 31 : 83;
+      for(let x=7;x<width;x+=step) ctx.fillRect(x,0,3,height);
+      return c.toDataURL('image/png').split(',')[1];
+    },image);
+    await route.fulfill({headers,contentType:'image/png',body:Buffer.from(png,'base64')});
+  });
+}
+
+test.beforeEach(async ({page}) => {
+  await routeHeaderAssets(page);
+  await routePrints(page);
+});
 
 test('returning visitors load matching modules, hexes and route data even with stale cached files', async ({page}) => {
   const staleRequests: string[] = [];
@@ -543,7 +582,7 @@ test('the territory map opens with separately switchable grid lines and clickabl
   await page.reload();
   await expect(side.locator('.lens-callout strong')).toContainText(hit.count + ' substation record');
   await page.goto('/edison-atlas/#lens=terrain&x=120.131&y=265.228&z=30');
-  await expect(legend.locator('#grid-scale-note')).toHaveText('SCE DRPEP · vector lines · ⅛-mile precision');
+  await expect(legend.locator('#grid-scale-note')).toHaveText('SCE DRPEP · original routes on map');
   await expect(legend.locator('#grid-coverage-overlap')).toBeHidden();
   await expect(legend).toContainText('Transmission');
   await expect(legend).toContainText('Distribution');
@@ -620,13 +659,38 @@ test('the vector pen keeps its screen width and source gaps across close zoom le
     expect(right).toBeCloseTo(2,1);
   }
   expect(rows.notes).toEqual(['SCE DRPEP · original regional map images',
-    'SCE DRPEP · regional images and vector lines','SCE DRPEP · vector lines · ⅛-mile precision']);
+    'SCE DRPEP · regional images and vector lines','SCE DRPEP · regional vector lines · ⅛-mile precision']);
 });
 
 test('the shared Covina view shows individual lines and a click through one selects the underlying hex', async ({page}) => {
   await page.setViewportSize({width:1440,height:950});
-  await page.goto('/edison-atlas/#lens=terrain&x=123.411&y=269.659&z=60.000&layers=utility%2Cplaces%2Croads%2Cwater%2Cgrid%2Cart');
+  const sourceMaps:any[]=[];
+  page.on('request', request => {
+    if(printJob.test(request.url())) {
+      const params=new URLSearchParams(request.postData()!);
+      expect(params.get('Format')).toBe('PNG32');
+      expect(params.get('Layout_Template')).toBe('MAP_ONLY');
+      sourceMaps.push(JSON.parse(params.get('Web_Map_as_JSON')!));
+    }
+  });
+  await page.goto(savedView);
   await expect(page.locator('#loading')).toBeHidden();
+  await expect(page.locator('#grid-scale-note')).toContainText('original routes on map');
+  expect(sourceMaps.map(map=>map.operationalLayers[0].url).sort()).toEqual([
+    'https://drpep.sce.com/arcgis_server/rest/services/Hosted/Distribution_circuits/FeatureServer/0',
+    'https://drpep.sce.com/arcgis_server/rest/services/Hosted/ICA_Layer/FeatureServer/19',
+  ]);
+  for(const map of sourceMaps) {
+    expect(map.operationalLayers).toEqual([{url:expect.any(String), id:'routes',
+      layerType:'ArcGISFeatureLayer',visibility:true,showLabels:false}]);
+    expect(map.mapOptions.extent.spatialReference.wkid).toBe(3310);
+    expect(map.mapOptions.background.color[3]).toBe(0);
+    const {xmin,ymin,xmax,ymax}=map.mapOptions.extent;
+    const [width,height]=map.exportOptions.outputSize;
+    expect((xmax-xmin)/(ymax-ymin)).toBeCloseTo(width/height,6);
+    expect((xmax+xmin)/(2*1609.344)).toBeCloseTo(123.411,1);
+    expect(-(ymax+ymin)/(2*1609.344)).toBeCloseTo(269.659,1);
+  }
   const mark = await page.evaluateHandle(async () => {
     const {HexMap} = await import(new URL('js/map.js',document.baseURI).href);
     const {drawGridLines} = await import(new URL('js/grid-network.js',document.baseURI).href);
@@ -648,7 +712,7 @@ test('the shared Covina view shows individual lines and a click through one sele
       return ink/(data.length/4);
     };
     c.resetTransform(); c.clearRect(0,0,c.canvas.width,c.canvas.height); m.frame(c,view);
-    drawGridLines(c,{...m.powerGrid,details:null},new Set(['distribution']),view);
+    drawGridLines(c,{...m.powerGrid,details:null,live:null},new Set(['distribution']),view);
     const detail=coverage(pixels), enlargedPrint=coverage(c.getImageData(0,0,c.canvas.width,c.canvas.height).data);
     for(let y=Math.ceil(m.h*.3);y<m.h*.7;y+=2) for(let x=Math.ceil(m.w*.3);x<m.w*.7;x+=2){
       const [wx,wy]=m.world(x,y,view), tile=m.cellAt(wx,wy);
@@ -674,7 +738,95 @@ test('the shared Covina view shows individual lines and a click through one sele
     await page.locator('#map').click({position:await mark.evaluate(v=>v.position())});
     await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
     expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(tile);
+    await expect(page.locator('iframe[title="Live Southern California Edison DRPEP map"]')).toHaveCount(0);
   }
+});
+
+test('a failed distribution render leaves transmission visible and can be retried in place', async ({page})=>{
+  const requests:string[]=[];
+  const failDistribution=async (route:import('@playwright/test').Route)=>{
+    const map=JSON.parse(new URLSearchParams(route.request().postData()!).get('Web_Map_as_JSON')!);
+    const distribution=map.operationalLayers[0].url.includes('Distribution');
+    requests.push(distribution ? 'distribution' : 'transmission');
+    if(distribution) await route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{error:{code:503}}});
+    else await route.fallback();
+  };
+  await page.route(printJob,failDistribution);
+  await page.goto(savedView);
+  const retry=page.getByRole('button',{name:'Retry SCE routes'});
+  await expect(retry).toBeVisible();
+  await expect(page.locator('#grid-scale-note')).toContainText('distribution unavailable');
+  const active=await page.evaluate(async()=>{
+    const {HexMap}=await import(new URL('js/map.js',document.baseURI).href);
+    const {drawGridLines}=await import(new URL('js/grid-network.js',document.baseURI).href);
+    const draw=HexMap.prototype.draw;
+    const map:any=await new Promise(resolve=>{
+      HexMap.prototype.draw=function(...args:any[]){HexMap.prototype.draw=draw;draw.apply(this,args);resolve(this);};
+      document.querySelector('#map')!.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+    });
+    function ink(kind:string) {
+      const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true})!;
+      c.canvas.width=map.canvas.width;c.canvas.height=map.canvas.height;
+      map.frame(c);drawGridLines(c,map.powerGrid,new Set([kind]),map.viewport());
+      return c.getImageData(0,0,c.canvas.width,c.canvas.height).data.some((v,i)=>i%4===3&&v>0);
+    }
+    return {transmission:ink('transmission'),distribution:ink('distribution')};
+  });
+  expect(active).toEqual({transmission:true,distribution:false});
+  expect(requests.sort()).toEqual(['distribution','transmission']);
+  await page.unroute(printJob,failDistribution);
+  const retried:string[]=[];
+  page.on('request',req=>{if(printJob.test(req.url())) retried.push(req.postData()!);});
+  await retry.click();
+  await expect(page.locator('#grid-scale-note')).toContainText('original routes on map');
+  await expect(retry).toBeHidden();
+  expect(retried).toHaveLength(1);
+  expect(decodeURIComponent(retried[0])).toContain('Distribution_circuits/FeatureServer/0');
+});
+
+test('dense views keep complete regional vectors until the closer view fits the source limit', async ({page})=>{
+  let dense=true;
+  await page.route(sourceQuery, async route=>{
+    const url=new URL(route.request().url());
+    expect(url.searchParams.get('returnGeometry')).toBe('false');
+    expect(url.searchParams.get('returnCountOnly')).toBe('true');
+    await route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{count:
+      dense && url.pathname.includes('Distribution_circuits') ? 2001 : 32}});
+  });
+  await page.goto(savedView.replace('z=60.000','z=30.000'));
+  await expect(page.locator('#grid-scale-note')).toContainText('regional distribution vectors');
+  await expect(page.locator('#grid-retry')).toBeHidden();
+  dense=false;
+  await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+  await expect(page.locator('#grid-scale-note')).toContainText('original routes on map');
+});
+
+test('the shared vector view draws SCE paths directly and keeps its selection while switching detail', async ({page})=>{
+  let jobs=0;
+  page.on('request',r=>{if(printJob.test(r.url()))jobs++;});
+  await page.goto(savedView+'&routes=vectors');
+  await expect(page.locator('#grid-scale-note')).toHaveText('SCE DRPEP · regional vector lines · ⅛-mile precision');
+  await page.locator('#utility-menu').click();
+  const detail=page.getByLabel('Routes at close zoom');
+  await expect(detail).toHaveValue('vectors');
+  await page.locator('#utility-menu').click();
+  const map=page.locator('#map');
+  await map.click({position:{x:471,y:293}});
+  await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
+  const tile=new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile');
+  expect(tile).toBeTruthy();
+  expect(jobs).toBe(0);
+  await page.locator('#utility-menu').click();
+  await detail.selectOption('live');
+  await expect(page.locator('#grid-scale-note')).toContainText('original routes on map');
+  await expect(page).not.toHaveURL(/routes=vectors/);
+  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tile')).toBe(tile);
+  await detail.selectOption('vectors');
+  await expect(page).toHaveURL(/routes=vectors/);
+  await page.reload();
+  await expect(page.locator('#grid-scale-note')).toContainText('⅛-mile precision');
+  await expect(page.locator('#sidebar')).toHaveAttribute('data-profile','hex');
+  await expect(page.locator('iframe[title="Live Southern California Edison DRPEP map"]')).toHaveCount(0);
 });
 
 test('the original DRPEP viewer keeps the center and offers the published visibility scale of each network', async ({page}) => {
@@ -706,7 +858,7 @@ test('the original DRPEP viewer keeps the center and offers the published visibi
   expect(other.scale).toBe(330000);
   await page.getByRole('button',{name:'Close dialog'}).click();
   await expect(frame).toHaveCount(0);
-  await expect(page.locator('#grid-scale-note')).toContainText('vector lines');
+  await expect(page.locator('#grid-scale-note')).toContainText('original routes on map');
 });
 
 test('Duarte banners and utility symbols retain their map positions through a drag and off-center wheel zoom', async ({page}) => {
@@ -760,13 +912,13 @@ test('Duarte banners and utility symbols retain their map positions through a dr
 test('distribution changes from the regional print to thin lines on a landscape phone', async ({page}) => {
   await page.setViewportSize({width:844,height:390});
   await page.goto('/edison-atlas/#lens=terrain&x=119&y=264&z=58&layers=utility,grid,art&resources=&gridlayers=distribution');
-  await expect(page.locator('#grid-scale-note')).toContainText('vector lines');
+  await expect(page.locator('#grid-scale-note')).toContainText('original routes on map');
   const sharedZoom=()=>Number(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('z') ?? 1);
   await page.getByRole('button',{name:'Fit full territory',exact:true}).click();
   await expect.poll(sharedZoom).toBe(1);
   await expect(page.locator('#grid-scale-note')).toContainText('original regional map images');
   for(let i=0;i<8;i++) await page.getByRole('button',{name:'Zoom in',exact:true}).click();
-  await expect(page.locator('#grid-scale-note')).toContainText('vector lines');
+  await expect(page.locator('#grid-scale-note')).toContainText('original routes on map');
   await expect.poll(sharedZoom).toBe(60);
 });
 
