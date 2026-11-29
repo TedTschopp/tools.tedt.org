@@ -127,7 +127,12 @@
               <button class="utility-kind" data-grid-filter="transmission" role="switch" aria-checked="true"><i class="grid-line transmission"></i><span><b>Transmission</b><small>DRPEP routes</small></span><i class="switch" aria-hidden="true"></i></button>
               <button class="utility-kind" data-grid-filter="distribution" role="switch" aria-checked="true"><i class="grid-line distribution"></i><span><b>Distribution</b><small>DRPEP routes</small></span><i class="switch" aria-hidden="true"></i></button>
             </div>
-            <p>Zoom in for SCE’s vector lines at ⅛-mile precision. Click a line to inspect its one-mile hex. <a id="grid-source-view" href="https://drpep.sce.com/drpep/?page=Page" target="_blank" rel="noopener">Open this view in SCE’s original DRPEP map</a></p>
+            <label for="route-detail">Routes at close zoom</label>
+            <select id="route-detail">
+              <option value="live">Live drawing from SCE’s original layers</option>
+              <option value="vectors">SCE vector paths · ⅛-mile precision</option>
+            </select>
+            <p>Click through a transmission or distribution line to inspect its one-mile hex. <a id="grid-source-view" href="https://drpep.sce.com/drpep/?page=Page" target="_blank" rel="noopener">Compare in SCE’s DRPEP viewer</a></p>
             <button class="action-btn station-shortcut" data-lens="substations">Shade by substation count</button>
             <h3>Generation, storage &amp; charging</h3>
             <p>Reported sites inside the SCE boundary, across all owners.</p>

@@ -1,4 +1,4 @@
-import { assetUrl } from "./assets.js";
+import { assetUrl, portable } from "./assets.js";
 
 export const gridKinds = ["substations", "transmission", "distribution"];
 export const gridNames = { substations: "Substations", transmission: "Transmission", distribution: "Distribution" };
@@ -16,9 +16,12 @@ function detailMix(scale, grid) {
 }
 
 export function gridScaleNote(scale, grid) {
+  if (grid.live?.active && grid.live.accepts(scale))
+    return "SCE DRPEP · " + grid.live.note;
   const mix = detailMix(scale, grid);
   if (!mix) return "SCE DRPEP · original regional map images";
-  if (mix === 1) return "SCE DRPEP · vector lines · ⅛-mile precision";
+  if (mix === 1) return (portable || navigator.onLine === false ? "Offline atlas" : "SCE DRPEP") +
+    " · regional vector lines · ⅛-mile precision";
   return "SCE DRPEP · regional images and vector lines";
 }
 
@@ -52,7 +55,10 @@ export function originalGridView(map, kind = originalGridNetwork(map)) {
 async function sourceBitmap(file) {
   const response = await fetch(assetUrl("data/" + file));
   if (!response.ok) throw new Error("Could not load the DRPEP overlay " + file);
-  const blob = await response.blob();
+  return decodeMapBitmap(await response.blob());
+}
+
+export async function decodeMapBitmap(blob) {
   // WebKit can discard an HTMLImageElement's decoded pixels while the map is
   // idle. Retain the original pixels so the first drag never decodes the PNG.
   if (typeof createImageBitmap === "function") {
@@ -169,6 +175,18 @@ export function drawGridLines(ctx, grid, filters, view) {
   ctx.save();
   for (const kind of ["distribution", "transmission"]) {
     if (!filters.has(kind)) continue;
+    if (grid.live?.active && grid.live.accepts(view.s)) {
+      const {sheet,regional} = grid.live.layers[kind];
+      if (regional && grid.details?.[kind]) drawDetail(ctx, grid.details[kind], grid, view);
+      else if (regional) drawMapImage(ctx, grid.images[kind], grid.bounds, view);
+      else if (sheet) {
+        const [west,north,east,south] = sheet.bounds;
+        // The small live sheet fits in memory. Project its complete source
+        // rectangle so a fractional pan never changes its sampling origin.
+        ctx.drawImage(sheet.image, west, north, east-west, south-north);
+      }
+      continue;
+    }
     if (mix < 1) {
       ctx.globalAlpha = alpha * (1-mix);
       drawMapImage(ctx, grid.images[kind], grid.bounds, view);

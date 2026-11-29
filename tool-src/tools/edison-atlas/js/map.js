@@ -5,6 +5,7 @@ import { TerrainRaster } from "./terrain-raster.js";
 import { UtilityLayer } from "./utility.js";
 import { drawSubstations } from "./substations.js";
 import { gridKinds, drawGridLines, drawMapImage } from "./grid-network.js";
+import { DrpepOverlay } from "./drpep-overlay.js";
 import { SourceAreas } from "./source-areas.js";
 import {
   drawRoads,
@@ -13,7 +14,7 @@ import {
 } from "./usaciv/render/art/improvements.js";
 import { drawOceanTexture } from "./usaciv/render/art/water.js";
 import { GLYPHS_MIN_RPX, prepareTerrainPatterns } from "./usaciv/render/art/terrain.js";
-import { assetUrl } from "./assets.js";
+import { assetUrl, portable } from "./assets.js";
 
 const ROW = Math.sqrt(3) / 2,
   R = 1 / Math.sqrt(3),
@@ -241,7 +242,9 @@ export class HexMap {
     this.renderRevision = 0;
     this.utility = new UtilityLayer(m.utility);
     this.gridFilters = new Set(gridKinds);
+    this.regionalRoutes = false;
     this.powerGrid = m.gridImages;
+    if (!portable) this.powerGrid.live = new DrpepOverlay(m.portals.network, () => this.queue());
     this.stationSelection = null;
     this.sourceAreas = new SourceAreas(m);
     this.utilityHover = null;
@@ -269,7 +272,10 @@ export class HexMap {
     this.resize(true);
     new ResizeObserver(() => this.resize(false)).observe(canvas.parentElement);
     this.events();
+    window.addEventListener("online", () => this.powerGrid.live?.retry());
+    window.addEventListener("offline", () => this.queue());
     window.addEventListener("pagehide", () => {
+      this.powerGrid.live?.clear();
       this.renderRevision++;
       clearTimeout(this.backdropTimer);
       clearTimeout(this.refineTimer);
@@ -502,6 +508,7 @@ export class HexMap {
     if (!this.cache) return;
     const c = this.ctx,
       view = this.viewport();
+    this.powerGrid.live?.update(view, this.gridFilters, this.opts.utility && !this.regionalRoutes);
     this.drawLandscape(c, view, exact);
     if (this.opts.utility) {
       this.frame(c, view);

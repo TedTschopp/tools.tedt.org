@@ -290,6 +290,8 @@ function setSourceMode(on) {
 }
 function syncUtilityControls() {
   const u = map.utility;
+  $("route-detail").value = map.powerGrid.live && !map.regionalRoutes ? "live" : "vectors";
+  $("route-detail").disabled = !map.powerGrid.live;
   for (const el of document.querySelectorAll("[data-grid-filter]"))
     el.setAttribute("aria-checked", String(map.opts.utility && map.gridFilters.has(el.dataset.gridFilter)));
   if (!document.querySelector(".station-key canvas")) {
@@ -903,7 +905,9 @@ function legend() {
       '</div><small id="utility-legend-scale">' +
       esc(utilityScaleText()) +
       "</small>" + (map.gridFilters.has("transmission") || map.gridFilters.has("distribution") ?
-        '<small id="grid-scale-note">' + gridScaleNote(map.scale, map.powerGrid) + '</small>' +
+        '<small id="grid-scale-note" role="status">' + gridScaleNote(map.scale, map.powerGrid) + '</small>' +
+        '<button class="grid-source-link" data-action="retry-grid" id="grid-retry"' +
+          (map.powerGrid.live?.failed ? '' : ' hidden') + '>Retry SCE routes</button>' +
         '<button class="grid-source-link" data-action="publisher-grid">View SCE’s original map ↗</button>' : "") + "</div>"
     : "";
   const shapeLayer = map.sourceAreas.layer(l);
@@ -958,6 +962,8 @@ function drawStatus() {
   if (scope) updateText(scope, utilityScaleText());
   const gridNote = $("grid-scale-note");
   if (gridNote) updateText(gridNote, gridScaleNote(map.scale, map.powerGrid));
+  const retry = $("grid-retry");
+  if (retry) retry.hidden = !map.powerGrid.live?.failed;
   if (!$("utility-panel").hidden) $("grid-source-view").href = originalGridView(map);
   const terrainNote = $("legend").querySelector(".legend-note");
   if (map.lens.id === "terrain" && terrainNote)
@@ -1444,6 +1450,7 @@ function makeHash() {
       m.val(map.selected, "col") + "," + m.val(map.selected, "row"),
     );
   if (!map.opts.restricted) p.set("access", "off");
+  if (map.regionalRoutes) p.set("routes", "vectors");
   if (map.gridFilters.size !== gridKinds.length)
     p.set("gridlayers", gridKinds.filter(k => map.gridFilters.has(k)).join(","));
   if (map.stationSelection) p.set("stationarea", map.stationSelection.id);
@@ -1500,6 +1507,7 @@ function loadHash() {
       for (const key of Object.keys(map.opts)) map.opts[key] = set.has(key);
     }
     map.opts.restricted = p.get("access") !== "off";
+    map.regionalRoutes = p.get("routes") === "vectors";
     map.gridFilters = new Set(p.has("gridlayers") ? p.get("gridlayers").split(",").filter(k => gridKinds.includes(k)) : gridKinds);
     const station = p.has("stationarea") && map.opts.utility && map.gridFilters.has("substations") &&
       stationAreas(map).find(area => area.id === p.get("stationarea"));
@@ -1782,6 +1790,10 @@ function install() {
   const click = async (e) => {
     const el = e.target.closest("button,a");
     if (!el) return;
+    if (el.dataset.action === "retry-grid") {
+      map.powerGrid.live?.retry();
+      return;
+    }
     if (el.dataset.publisherNetwork) {
       if (el.getAttribute("aria-pressed") !== "true") {
         showPublisherMap(el.dataset.publisherNetwork);
@@ -1929,6 +1941,11 @@ function install() {
   };
   document.addEventListener("click", click);
   $("utility-menu").onclick = () => utilityMenu($("utility-panel").hidden);
+  $("route-detail").onchange = (e) => {
+    map.regionalRoutes = e.target.value === "vectors";
+    map.queue();
+    scheduleHash();
+  };
   $("utility-area").onchange = (e) => {
     const area = map.utility.byId.get(e.target.value);
     if (!area) return;
