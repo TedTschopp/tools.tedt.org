@@ -1,4 +1,4 @@
-import { decodeMapBitmap } from "./grid-network.js";
+import { decodeMapBitmap, intersectGridView } from "./grid-network.js";
 
 const kinds = ["distribution", "transmission"];
 const mile = 1609.344;
@@ -16,16 +16,22 @@ function drawingArea(frame) {
   return frame.width * frame.height / (frame.density * frame.density);
 }
 
-function intersect(view, bounds) {
-  const b = [Math.max(view.x0, bounds[0]), Math.max(view.y0, bounds[1]),
-    Math.min(view.x1, bounds[2]), Math.min(view.y1, bounds[3])];
-  return b[0] < b[2] && b[1] < b[3] ? b : null;
+function sameRequestArea(frame, visible, target) {
+  // A smaller extent can succeed even if density has already reached its cap.
+  return covers(frame, visible, target.density) && drawingArea(target) >= .9*drawingArea(frame);
+}
+
+function previewName(layers, affected, view, visible, hasVectors) {
+  if (affected.every(k => covers(layers[k].sheet, visible, 0))) return "previous live drawing";
+  if (affected.some(k => layers[k].sheet && intersectGridView(view, layers[k].sheet.bounds)))
+    return "live and regional routes";
+  return hasVectors ? "regional vectors" : "regional map";
 }
 
 function requestFrame(view, extent) {
   // Fetch a margin once so a short drag redraws immediately with the same camera.
   const padX = (view.x1-view.x0)*.22, padY = (view.y1-view.y0)*.22;
-  const [left, top, right, bottom] = intersect({
+  const [left, top, right, bottom] = intersectGridView({
     x0: view.x0-padX, y0: view.y0-padY, x1: view.x1+padX, y1: view.y1+padY,
   }, extent);
   const density = Math.min(maxSamplesPerMile, view.s*1.25, 1534/(right-left), 1150/(bottom-top));
@@ -108,7 +114,7 @@ export class DrpepOverlay {
 
   update(view, filters, enabled) {
     this.active = enabled && this.accepts(view.s) && kinds.some(k => filters.has(k));
-    const visible = this.active && intersect(view, this.network.bounds);
+    const visible = this.active && intersectGridView(view, this.network.bounds);
     const target = visible && requestFrame(view, this.network.bounds);
     const waiting = [], failed = [], regional = [];
     for (const kind of kinds) {
@@ -118,18 +124,18 @@ export class DrpepOverlay {
         layer.failure = layer.regional = null;
         continue;
       }
-      if (covers(layer.failure, visible, target.density)) {
+      if (sameRequestArea(layer.failure, visible, target)) {
         failed.push(kind);
         continue;
       }
-      // Recheck after zooming in even when both views use the same pixel density.
-      if (covers(layer.regional, visible, target.density) &&
-          drawingArea(target) >= .9*drawingArea(layer.regional)) {
+      if (sameRequestArea(layer.regional, visible, target)) {
         regional.push(kind);
         continue;
       }
       waiting.push(kind);
-      if (covers(layer.pending, visible, target.density)) continue;
+      // Let a running draw of this area finish. It can appear immediately,
+      // then refine to the new density. A pan outside still cancels it.
+      if (covers(layer.pending, visible, layer.controller ? 0 : target.density)) continue;
       this.cancel(layer);
       layer.regional = null;
       layer.failure = null;
@@ -138,8 +144,13 @@ export class DrpepOverlay {
     }
     this.failed = failed.length > 0;
     if (!visible) this.note = "outside the route map extent";
-    else if (failed.length) this.note = failed.join(" and ") + " unavailable";
-    else if (waiting.length) this.note = "loading " + waiting.join(" and ") + " routes…";
+    else if (failed.length || waiting.length) {
+      const status = [];
+      if (failed.length) status.push("live " + failed.join(" and ") + " unavailable");
+      if (waiting.length) status.push("loading live " + waiting.join(" and ") + " routes…");
+      status.push("showing " + previewName(this.layers, [...failed, ...waiting], view, visible, this.network.detail));
+      this.note = status.join(" · ");
+    }
     else if (regional.length) this.note = "regional " + regional.join(" and ") +
       (this.network.detail ? " vectors" : " map") + " · zoom in for original detail";
     else this.note = "original routes on map";
