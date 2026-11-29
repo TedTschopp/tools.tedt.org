@@ -127,6 +127,12 @@ export function drawMapImage(ctx, image, bounds, view) {
       west + left * dx, north + top * dy, width * dx, height * dy);
 }
 
+export function intersectGridView(view, bounds) {
+  const left = Math.max(view.x0, bounds[0]), top = Math.max(view.y0, bounds[1]);
+  const right = Math.min(view.x1, bounds[2]), bottom = Math.min(view.y1, bounds[3]);
+  return left < right && top < bottom ? [left, top, right, bottom] : null;
+}
+
 function sourcePath(geometries) {
   const path = new Path2D();
   for (const multipart of geometries) for (const part of multipart) {
@@ -170,21 +176,42 @@ function drawDetail(ctx, drawing, grid, view) {
   ctx.restore();
 }
 
+function drawRegionalRoutes(ctx, grid, kind, view) {
+  if (grid.details?.[kind]) drawDetail(ctx, grid.details[kind], grid, view);
+  else drawMapImage(ctx, grid.images[kind], grid.bounds, view);
+}
+
+function drawLiveRoutes(ctx, grid, kind, view) {
+  const {sheet,regional} = grid.live.layers[kind];
+  const overlap = !regional && sheet && intersectGridView(view, sheet.bounds);
+  if (!overlap) {
+    drawRegionalRoutes(ctx, grid, kind, view);
+    return;
+  }
+
+  const [left,top,right,bottom] = overlap;
+  if (left > view.x0 || top > view.y0 || right < view.x1 || bottom < view.y1) {
+    // Fill only new ground during a pan. Transparent pixels inside a live
+    // drawing belong to the publisher, including places with no route.
+    const uncovered = new Path2D();
+    uncovered.rect(view.x0, view.y0, view.x1-view.x0, view.y1-view.y0);
+    uncovered.rect(left, top, right-left, bottom-top);
+    ctx.save();
+    ctx.clip(uncovered, "evenodd");
+    drawRegionalRoutes(ctx, grid, kind, view);
+    ctx.restore();
+  }
+  const [west,north,east,south] = sheet.bounds;
+  ctx.drawImage(sheet.image, west, north, east-west, south-north);
+}
+
 export function drawGridLines(ctx, grid, filters, view) {
   const mix = detailMix(view.s, grid), alpha = ctx.globalAlpha;
   ctx.save();
   for (const kind of ["distribution", "transmission"]) {
     if (!filters.has(kind)) continue;
     if (grid.live?.active && grid.live.accepts(view.s)) {
-      const {sheet,regional} = grid.live.layers[kind];
-      if (regional && grid.details?.[kind]) drawDetail(ctx, grid.details[kind], grid, view);
-      else if (regional) drawMapImage(ctx, grid.images[kind], grid.bounds, view);
-      else if (sheet) {
-        const [west,north,east,south] = sheet.bounds;
-        // The small live sheet fits in memory. Project its complete source
-        // rectangle so a fractional pan never changes its sampling origin.
-        ctx.drawImage(sheet.image, west, north, east-west, south-north);
-      }
+      drawLiveRoutes(ctx, grid, kind, view);
       continue;
     }
     if (mix < 1) {

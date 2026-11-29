@@ -42,6 +42,29 @@ test.beforeEach(async ({page}) => {
   await routePrints(page);
 });
 
+async function routePaintProbe(page:Page) {
+  return page.evaluateHandle(async()=>{
+    const {HexMap}=await import(new URL('js/map.js',document.baseURI).href);
+    const {drawGridLines}=await import(new URL('js/grid-network.js',document.baseURI).href);
+    const draw=HexMap.prototype.draw;
+    const map:any=await new Promise(resolve=>{
+      HexMap.prototype.draw=function(...args:any[]){HexMap.prototype.draw=draw;draw.apply(this,args);resolve(this);};
+      document.querySelector('#map')!.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+    });
+    function pixels(kind:string,grid:any) {
+      const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true})!;
+      c.canvas.width=map.canvas.width;c.canvas.height=map.canvas.height;
+      map.frame(c);drawGridLines(c,grid,new Set([kind]),map.viewport());
+      return c.getImageData(0,0,c.canvas.width,c.canvas.height).data;
+    }
+    function inspect(kind:string) {
+      const actual=pixels(kind,map.powerGrid), regional=pixels(kind,{...map.powerGrid,live:null});
+      return {painted:actual.some((v,i)=>i%4===3&&v>0),regional:actual.every((v,i)=>v===regional[i])};
+    }
+    return {map,inspect};
+  });
+}
+
 test('returning visitors load matching modules, hexes and route data even with stale cached files', async ({page}) => {
   const staleRequests: string[] = [];
   await page.route(/\/edison-atlas\/js\/(app|map)\.js$/, async route => {
@@ -742,7 +765,7 @@ test('the shared Covina view shows individual lines and a click through one sele
   }
 });
 
-test('a failed distribution render leaves transmission visible and can be retried in place', async ({page})=>{
+test('a failed live layer keeps its regional routes while the other layer and retry work independently', async ({page})=>{
   const requests:string[]=[];
   const failDistribution=async (route:import('@playwright/test').Route)=>{
     const map=JSON.parse(new URLSearchParams(route.request().postData()!).get('Web_Map_as_JSON')!);
@@ -755,24 +778,10 @@ test('a failed distribution render leaves transmission visible and can be retrie
   await page.goto(savedView);
   const retry=page.getByRole('button',{name:'Retry SCE routes'});
   await expect(retry).toBeVisible();
-  await expect(page.locator('#grid-scale-note')).toContainText('distribution unavailable');
-  const active=await page.evaluate(async()=>{
-    const {HexMap}=await import(new URL('js/map.js',document.baseURI).href);
-    const {drawGridLines}=await import(new URL('js/grid-network.js',document.baseURI).href);
-    const draw=HexMap.prototype.draw;
-    const map:any=await new Promise(resolve=>{
-      HexMap.prototype.draw=function(...args:any[]){HexMap.prototype.draw=draw;draw.apply(this,args);resolve(this);};
-      document.querySelector('#map')!.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
-    });
-    function ink(kind:string) {
-      const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true})!;
-      c.canvas.width=map.canvas.width;c.canvas.height=map.canvas.height;
-      map.frame(c);drawGridLines(c,map.powerGrid,new Set([kind]),map.viewport());
-      return c.getImageData(0,0,c.canvas.width,c.canvas.height).data.some((v,i)=>i%4===3&&v>0);
-    }
-    return {transmission:ink('transmission'),distribution:ink('distribution')};
-  });
-  expect(active).toEqual({transmission:true,distribution:false});
+  await expect(page.locator('#grid-scale-note')).toHaveText('SCE DRPEP · live distribution unavailable · showing regional vectors');
+  const probe=await routePaintProbe(page);
+  expect(await probe.evaluate(p=>p.inspect('transmission'))).toEqual({painted:true,regional:false});
+  expect(await probe.evaluate(p=>p.inspect('distribution'))).toEqual({painted:true,regional:true});
   expect(requests.sort()).toEqual(['distribution','transmission']);
   await page.unroute(printJob,failDistribution);
   const retried:string[]=[];
@@ -782,6 +791,92 @@ test('a failed distribution render leaves transmission visible and can be retrie
   await expect(retry).toBeHidden();
   expect(retried).toHaveLength(1);
   expect(decodeURIComponent(retried[0])).toContain('Distribution_circuits/FeatureServer/0');
+});
+
+test('zoom keeps the regional lines visible while a covering live request finishes and refines', async ({page})=>{
+  const requests:string[]=[];
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>release=resolve);
+  await page.route(printJob,async route=>{
+    requests.push(route.request().postData()!);
+    await gate;
+    await route.fallback();
+  });
+  await page.goto(savedView.replace('z=60.000','z=8.000'));
+  await expect(page.locator('#loading')).toBeHidden();
+  const probe=await routePaintProbe(page);
+  const zoom=page.getByRole('button',{name:'Zoom in',exact:true}), note=page.locator('#grid-scale-note');
+  try {
+    await zoom.click();
+    await expect(note).toContainText('showing regional vectors');
+    await expect.poll(()=>requests.length).toBe(2);
+    const signals=await probe.evaluateHandle(p=>['transmission','distribution'].map(k=>p.map.powerGrid.live.layers[k].controller.signal));
+    for (let i=0;i<2;i++) {
+      await zoom.click();
+      for(const kind of ['transmission','distribution'])
+        expect(await probe.evaluate((p,k)=>p.inspect(k),kind)).toEqual({painted:true,regional:true});
+    }
+    expect(await signals.evaluate(s=>s.every(signal=>!signal.aborted))).toBe(true);
+  } finally {release();}
+  await expect(note).toContainText('original routes on map');
+  expect(requests).toHaveLength(4);
+  for(const kind of ['transmission','distribution'])
+    expect(await probe.evaluate((p,k)=>p.inspect(k),kind)).toEqual({painted:true,regional:false});
+});
+
+test('a tighter view retries a failed live layer even at the same drawing resolution', async ({page})=>{
+  const densities:number[]=[];
+  await page.route(printJob,async route=>{
+    const spec=JSON.parse(new URLSearchParams(route.request().postData()!).get('Web_Map_as_JSON')!);
+    if(spec.operationalLayers[0].url.includes('Distribution')) {
+      const e=spec.mapOptions.extent;
+      densities.push(spec.exportOptions.outputSize[0]*1609.344/(e.xmax-e.xmin));
+      if(densities.length===1) {
+        await route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{error:{code:503}}});
+        return;
+      }
+    }
+    await route.fallback();
+  });
+  await page.goto(savedView.replace('z=60.000','z=40.000'));
+  const note=page.locator('#grid-scale-note');
+  await expect(note).toContainText('distribution unavailable');
+  await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+  await expect(note).toContainText('original routes on map');
+  expect(densities).toHaveLength(2);
+  expect(densities[0]).toBeCloseTo(densities[1],5);
+});
+
+test('partial live drawings preserve source gaps and use regional coverage only outside their extent', async ({page})=>{
+  await page.goto('/edison-atlas/');
+  const result=await page.evaluate(async()=>{
+    const {drawGridLines}=await import(new URL('js/grid-network.js',document.baseURI).href);
+    const make=(width:number,height:number)=>{
+      const c=document.createElement('canvas');c.width=width;c.height=height;
+      return c.getContext('2d',{willReadFrequently:true})!;
+    };
+    const regional=make(160,80), live=make(60,80), output=make(160,80);
+    regional.fillStyle='#204080';regional.fillRect(0,35,160,10);
+    live.fillStyle='#ff4000';live.fillRect(10,35,10,10);
+    const layer:any={sheet:{bounds:[4,0,10,8],image:live.canvas}};
+    const grid={bounds:[0,0,16,8],samplesPerMile:10,images:{distribution:regional.canvas},
+      live:{active:true,accepts:()=>true,layers:{distribution:layer}}};
+    const view={x0:0,y0:0,x1:16,y1:8,s:10};
+    const render=()=>{
+      output.resetTransform();output.clearRect(0,0,160,80);output.scale(10,10);
+      drawGridLines(output,grid,new Set(['distribution']),view);
+      return [25,55,75,125].map(x=>Array.from(output.getImageData(x,40,1,1).data));
+    };
+    const partial=render();
+    layer.sheet={bounds:[0,0,16,8],image:make(160,80).canvas};
+    const confirmedEmpty=render();
+    layer.sheet=null;
+    return {partial,confirmedEmpty,firstFrame:render()};
+  });
+  const regional=[32,64,128,255],live=[255,64,0,255],clear=[0,0,0,0];
+  expect(result.partial).toEqual([regional,live,clear,regional]);
+  expect(result.confirmedEmpty).toEqual([clear,clear,clear,clear]);
+  expect(result.firstFrame).toEqual([regional,regional,regional,regional]);
 });
 
 test('dense views keep complete regional vectors until the closer view fits the source limit', async ({page})=>{
