@@ -20,11 +20,7 @@
 
 <body>
     <div id="sr-help">
-        Pan with the arrow buttons or drag. Zoom with plus/minus or mouse wheel.
-    </div>
-
-    <div id="viewport" aria-describedby="sr-help">
-        <div id="world"></div>
+        Pan with the arrow buttons or drag. Zoom with plus/minus or mouse wheel. Select a swatch name to view its color values.
     </div>
 
     <div id="controls" role="group" aria-label="Chart controls">
@@ -37,11 +33,36 @@
         <button id="reset" type="button" aria-label="Reset view">⟲</button>
         <button id="panCenter" type="button" aria-label="Center chart">◎</button>
         <button id="toggleStatus" type="button" aria-label="Toggle status">i</button>
-        <select id="fontSelect" aria-label="Swatch font"></select>
+        <div id="swatchOptions">
+            <label for="specimenSelect">Swatch specimen
+                <select id="specimenSelect" aria-describedby="specimenHint">
+                    <option value="contrast-strip">Contrast strip</option>
+                    <option value="split-specimen">Split specimen</option>
+                </select>
+            </label>
+            <label for="fontSelect">Swatch font
+                <select id="fontSelect"></select>
+            </label>
+            <div id="specimenHint">AA text contrast · Normal ≥4.5:1 · Large ≥3:1.</div>
+        </div>
         <button id="loadLocalFonts" type="button">Load installed fonts</button>
         <div id="fontHint">
             Installed fonts require the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Local_Font_Access_API" target="_blank" rel="noopener noreferrer">Local Font Access API</a> plus a secure context (HTTPS or localhost) and user permission.
         </div>
+
+        <aside id="swatchDetails" aria-label="Swatch details" hidden>
+            <div aria-live="polite" aria-atomic="true">
+                <strong data-swatch-detail="name"></strong>
+                <span data-swatch-detail="hex"></span>
+                <dl>
+                    <div><dt>RGB</dt><dd data-swatch-detail="rgb"></dd></div>
+                    <div><dt>CMYK</dt><dd data-swatch-detail="cmyk"></dd></div>
+                    <div><dt>HSL</dt><dd data-swatch-detail="hsl"></dd></div>
+                    <div><dt>Black ink</dt><dd data-swatch-detail="black"></dd></div>
+                    <div><dt>White ink</dt><dd data-swatch-detail="white"></dd></div>
+                </dl>
+            </div>
+        </aside>
 
         <div id="colorsPanel" aria-label="Active colors">
             <div id="colorsPanelTitle">Colors</div>
@@ -132,6 +153,50 @@
         <div id="actionMessage" aria-live="polite"></div>
         <div id="status" aria-live="polite"></div>
     </div>
+
+    <div id="viewport" aria-describedby="sr-help">
+        <div id="world" data-swatch-specimen="contrast-strip"></div>
+    </div>
+
+    <template id="swatchTemplate">
+        <div class="color-box">
+            <button class="swatch-name" type="button" data-slot="title" aria-controls="swatchDetails" aria-pressed="false"></button>
+            <div class="swatch-identity" data-slot="identity">
+                <span data-swatch-shade></span>
+                <span data-swatch-hex></span>
+            </div>
+            <div class="swatch-specimen" data-slot="sample">
+                <div class="swatch-type-preview" aria-hidden="true">
+                    <div class="swatch-style-lines">
+                        <span>Hb Mp Éñ</span>
+                        <strong>Hb Mp Éñ</strong>
+                        <em>Hb Mp Éñ</em>
+                    </div>
+                    <span class="swatch-letter">a</span>
+                </div>
+                <div class="swatch-proof" role="group" aria-label="Black and white text contrast"></div>
+            </div>
+        </div>
+    </template>
+
+    <template id="swatchInkTemplate">
+        <div class="swatch-ink">
+            <div class="swatch-ink-sample" aria-hidden="true">
+                <span class="swatch-letter swatch-split-only">a</span>
+                <span>Il1 O0</span>
+                <strong class="swatch-split-only">Il1 O0</strong>
+                <em class="swatch-split-only">Il1 O0</em>
+                <span class="swatch-split-only">Éñ</span>
+            </div>
+            <div class="swatch-ink-caption">
+                <div class="swatch-ink-facts">
+                    <span data-ink-name></span>
+                    <span data-ink-ratio></span>
+                </div>
+                <span data-ink-verdict></span>
+            </div>
+        </div>
+    </template>
     <script src="color-chart/color-chart.js"></script>
 </body>
 

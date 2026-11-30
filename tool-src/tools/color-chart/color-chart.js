@@ -3,9 +3,13 @@ const viewportEl = document.getElementById('viewport');
 const worldEl = document.getElementById('world');
 const statusEl = document.getElementById('status');
 
+const specimenSelectEl = document.getElementById('specimenSelect');
 const fontSelectEl = document.getElementById('fontSelect');
 const loadLocalFontsBtnEl = document.getElementById('loadLocalFonts');
 const fontHintEl = document.getElementById('fontHint');
+const swatchDetailsEl = document.getElementById('swatchDetails');
+const swatchTemplate = document.getElementById('swatchTemplate');
+const swatchInkTemplate = document.getElementById('swatchInkTemplate');
 
 const colorsListEl = document.getElementById('colorsList');
 const addColorBtnEl = document.getElementById('addColorBtn');
@@ -41,6 +45,7 @@ const addSampledColorBtnEl = document.getElementById('addSampledColorBtn');
 
 const DEFAULT_SWATCH_FONT = 'sans-serif';
 const SWATCH_FONT_STORAGE_KEY = 'tedt_color_chart_swatch_font';
+const SWATCH_SPECIMEN_STORAGE_KEY = 'tedt_color_chart_swatch_specimen';
 const SOURCE_FETCH_TIMEOUT_MS = 8000;
 const MAX_EXTRACTED_COLORS = 12;
 const MAX_REMOTE_IMAGE_CANDIDATES = 5;
@@ -218,9 +223,10 @@ function scheduleNormalizeAfterFontLoad(fontCss) {
     const family = getFirstFontFamily(fontCss);
     if (!family || !document.fonts || !document.fonts.load) return;
 
-    // Try a couple of shorthands that match our usage (bold 12pt/16pt).
     const probes = [
-        `700 12pt ${family}`,
+        `400 16px ${family}`,
+        `700 16px ${family}`,
+        `italic 400 16px ${family}`,
         `700 16pt ${family}`,
     ];
 
@@ -270,30 +276,8 @@ function normalizeColorBoxes() {
         return rect ? rect.height : 0;
     };
 
-    const preferredSlots = [
-        'title',
-        'subtitle',
-        'hex',
-        'rgb',
-        'cmyk',
-        'hls',
-        'wcagWhite',
-        'wcagBlack',
-        'sample',
-    ];
-
-    // Cover *all* defined slots so future fields stay aligned automatically.
-    const discovered = new Set();
-    for (const box of boxes) {
-        for (const el of Array.from(box.querySelectorAll('[data-slot]'))) {
-            const slot = el?.dataset?.slot;
-            if (slot) discovered.add(slot);
-        }
-    }
-    const slots = [
-        ...preferredSlots.filter(s => discovered.has(s)),
-        ...Array.from(discovered).filter(s => !preferredSlots.includes(s)).sort((a, b) => a.localeCompare(b)),
-    ];
+    // Only measure the header rows. The specimen fills the space below them.
+    const slots = ['title', 'identity'];
 
     // Clear any previous normalization so measurements reflect intrinsic layout.
     for (const box of boxes) {
@@ -454,7 +438,6 @@ function setupFontDropdown() {
 
     fontSelectEl.addEventListener('change', () => {
         applySwatchFont(fontSelectEl.value);
-        scheduleRenderChart();
         try {
             localStorage.setItem(SWATCH_FONT_STORAGE_KEY, fontSelectEl.value);
         } catch {
@@ -480,6 +463,28 @@ function setupFontDropdown() {
 }
 
 setupFontDropdown();
+
+function applySwatchSpecimen(value) {
+    const mode = value === 'split-specimen' ? 'split-specimen' : 'contrast-strip';
+    specimenSelectEl.value = mode;
+    worldEl.dataset.swatchSpecimen = mode;
+    scheduleNormalizeColorBoxes();
+}
+
+try {
+    applySwatchSpecimen(localStorage.getItem(SWATCH_SPECIMEN_STORAGE_KEY));
+} catch {
+    applySwatchSpecimen('contrast-strip');
+}
+
+specimenSelectEl.addEventListener('change', () => {
+    applySwatchSpecimen(specimenSelectEl.value);
+    try {
+        localStorage.setItem(SWATCH_SPECIMEN_STORAGE_KEY, specimenSelectEl.value);
+    } catch {
+        // The active choice still works when storage is disabled.
+    }
+});
 
 const viewState = {
     x: 0,
@@ -571,8 +576,8 @@ let lastX = 0;
 let lastY = 0;
 
 viewportEl.addEventListener('pointerdown', (e) => {
-    // Avoid stealing clicks from buttons.
-    if (e.target && (e.target.closest && e.target.closest('#controls'))) return;
+    // The swatch name opens its details. Drag the rest of the swatch to pan.
+    if (e.target.closest?.('.swatch-name')) return;
 
     // Prevent the browser from starting a text selection while panning.
     e.preventDefault();
@@ -815,19 +820,27 @@ function getColorMetrics(hex) {
 function getContrastReport(foregroundHex, backgroundHex) {
     const foreground = getColorMetrics(foregroundHex);
     const background = getColorMetrics(backgroundHex);
-    const ratio = parseFloat(calculateContrastRatio(
+    const ratio = calculateContrastRatio(
         [foreground.rgb.r, foreground.rgb.g, foreground.rgb.b],
         [background.rgb.r, background.rgb.g, background.rgb.b]
-    ));
+    );
     return {
         foregroundHex: foreground.hex,
         backgroundHex: background.hex,
-        ratio,
+        ratio: Number(ratio.toFixed(2)),
         aaLarge: ratio >= 3,
         aaNormal: ratio >= 4.5,
         aaaLarge: ratio >= 4.5,
         aaaNormal: ratio >= 7,
     };
+}
+
+function formatContrastRatio(report) {
+    const roundedToThreshold = (report.ratio === 3 && !report.aaLarge)
+        || (report.ratio === 4.5 && !report.aaNormal)
+        || (report.ratio === 7 && !report.aaaNormal);
+    const limit = roundedToThreshold ? '<' : '';
+    return `${limit}${report.ratio.toFixed(2)}:1`;
 }
 
 function getReadableTextColor(backgroundHex) {
@@ -919,7 +932,7 @@ function renderContrastMatrix() {
             tdEl.style.color = getReadableTextColor(background.hex);
 
             const ratioEl = document.createElement('span');
-            ratioEl.textContent = `${report.ratio.toFixed(2)}:1`;
+            ratioEl.textContent = formatContrastRatio(report);
             tdEl.appendChild(ratioEl);
 
             const badgeEl = document.createElement('span');
@@ -1230,7 +1243,7 @@ function renderPaletteAudit() {
         paletteAuditResultsEl,
         lightBodyContrast.aaNormal ? 'success' : 'warning',
         'Light text on background',
-        `${lightBodyContrast.ratio.toFixed(2)}:1 (${getContrastBadgeLabel(lightBodyContrast)})`
+        `${formatContrastRatio(lightBodyContrast)} (${getContrastBadgeLabel(lightBodyContrast)})`
     );
 
     const darkBodyContrast = getContrastReport(darkRoles.text?.hex || '#ffffff', darkRoles.background?.hex || '#000000');
@@ -1238,7 +1251,7 @@ function renderPaletteAudit() {
         paletteAuditResultsEl,
         darkBodyContrast.aaNormal ? 'success' : 'warning',
         'Dark text on background',
-        `${darkBodyContrast.ratio.toFixed(2)}:1 (${getContrastBadgeLabel(darkBodyContrast)})`
+        `${formatContrastRatio(darkBodyContrast)} (${getContrastBadgeLabel(darkBodyContrast)})`
     );
 
     const primaryContrast = getContrastReport(lightRoles.background?.hex || '#ffffff', lightRoles.primary?.hex || '#000000');
@@ -1246,7 +1259,7 @@ function renderPaletteAudit() {
         paletteAuditResultsEl,
         primaryContrast.aaNormal ? 'success' : 'warning',
         'Primary surface contrast',
-        `${primaryContrast.ratio.toFixed(2)}:1 between background and primary.`
+        `${formatContrastRatio(primaryContrast)} between background and primary.`
     );
 
     const neutrals = records.filter(record => record.hls.s <= 12);
@@ -1299,7 +1312,8 @@ function renderThemeBuilder() {
         cardEl.className = 'themeCard';
         cardEl.style.background = theme.background;
         cardEl.style.color = theme.text;
-        cardEl.innerHTML = `<strong>${theme.name}</strong><span>${report.ratio.toFixed(2)}:1 body contrast (${getContrastBadgeLabel(report)})</span>`;
+        cardEl.innerHTML = `<strong>${theme.name}</strong><span></span>`;
+        cardEl.lastElementChild.textContent = `${formatContrastRatio(report)} body contrast (${getContrastBadgeLabel(report)})`;
         const stripEl = document.createElement('div');
         stripEl.className = 'swatchStrip';
         for (const hex of [theme.background, theme.surface, theme.text, theme.accent]) {
@@ -1808,15 +1822,6 @@ async function copyTextToClipboard(text) {
     document.body.removeChild(ta);
 }
 
-function getDerivedColorMeta(color) {
-    const metrics = getColorMetrics(color.hex);
-    return {
-        rgb: metrics.rgb,
-        hls: tinycolor(metrics.hex).toHsl(),
-        cmyk: metrics.cmyk,
-    };
-}
-
 async function fetchColorNamesFromApi(hexColors) {
     const values = hexColors.map(hex => normalizeHex6(hex).substring(1));
     const requestUrl = new URL(COLOR_NAME_API_URL);
@@ -1979,7 +1984,7 @@ function calculateContrastRatio(rgbColor1, rgbColor2) {
     function calculateLuminance(r, g, b) {
         const linearRgb = [r, g, b].map(value => {
             value /= 255;
-            return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+            return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
         });
         return linearRgb[0] * 0.2126 + linearRgb[1] * 0.7152 + linearRgb[2] * 0.0722;
     }
@@ -1988,7 +1993,7 @@ function calculateContrastRatio(rgbColor1, rgbColor2) {
     const luminance2 = calculateLuminance(...rgbColor2);
     const brighterLuminance = Math.max(luminance1, luminance2);
     const darkerLuminance = Math.min(luminance1, luminance2);
-    return ((brighterLuminance + 0.05) / (darkerLuminance + 0.05)).toFixed(2);
+    return (brighterLuminance + 0.05) / (darkerLuminance + 0.05);
 }
 
 function convertRgbToCmyk(red, green, blue) {
@@ -2513,11 +2518,72 @@ function setupSourceExtractionControls() {
     });
 }
 
+let selectedSwatchNameEl = null;
+
+function clearSwatchDetails() {
+    selectedSwatchNameEl?.setAttribute('aria-pressed', 'false');
+    selectedSwatchNameEl = null;
+    swatchDetailsEl.hidden = true;
+}
+
+function toggleSwatchDetails(nameEl, values) {
+    if (selectedSwatchNameEl === nameEl) {
+        clearSwatchDetails();
+        return;
+    }
+
+    selectedSwatchNameEl?.setAttribute('aria-pressed', 'false');
+    selectedSwatchNameEl = nameEl;
+    nameEl.setAttribute('aria-pressed', 'true');
+    swatchDetailsEl.hidden = false;
+    for (const field of swatchDetailsEl.querySelectorAll('[data-swatch-detail]')) {
+        field.textContent = values[field.dataset.swatchDetail];
+    }
+}
+
+function buildColorSwatch(metrics, name, subtitle, isBase) {
+    const colorBox = swatchTemplate.content.firstElementChild.cloneNode(true);
+    const black = getContrastReport('#000000', metrics.hex);
+    const white = getContrastReport('#FFFFFF', metrics.hex);
+    colorBox.style.backgroundColor = metrics.hex;
+    colorBox.style.color = white.ratio >= black.ratio ? white.foregroundHex : black.foregroundHex;
+    colorBox.classList.toggle('swatch-base', isBase);
+
+    const nameEl = colorBox.querySelector('.swatch-name');
+    nameEl.textContent = name;
+    nameEl.addEventListener('click', () => {
+        toggleSwatchDetails(nameEl, {
+            name,
+            hex: metrics.hex,
+            rgb: [metrics.rgb.r, metrics.rgb.g, metrics.rgb.b].join(', '),
+            cmyk: metrics.cmyk.join(', '),
+            hsl: `${metrics.hls.h}, ${metrics.hls.s}%, ${metrics.hls.l}%`,
+            black: formatContrastRatio(black),
+            white: formatContrastRatio(white),
+        });
+    });
+    colorBox.querySelector('[data-swatch-shade]').textContent = subtitle;
+    colorBox.querySelector('[data-swatch-hex]').textContent = metrics.hex;
+
+    const proof = colorBox.querySelector('.swatch-proof');
+    for (const [label, report] of [['Black', black], ['White', white]]) {
+        const ink = swatchInkTemplate.content.firstElementChild.cloneNode(true);
+        ink.dataset.ink = label.toLowerCase();
+        ink.querySelector('[data-ink-name]').textContent = label;
+        ink.querySelector('[data-ink-ratio]').textContent = formatContrastRatio(report);
+        ink.querySelector('[data-ink-verdict]').textContent = report.aaNormal
+            ? 'AA normal'
+            : report.aaLarge ? 'Large only' : 'Below AA';
+        proof.appendChild(ink);
+    }
+
+    return colorBox;
+}
+
 async function generateColorChart({ center = false } = {}) {
     const chartContainer = document.createElement('div');
     chartContainer.setAttribute('data-color-chart', 'true');
     chartContainer.style.display = 'grid';
-    chartContainer.style.gridTemplateColumns = `repeat(${colorShades.length + 1}, 200px)`;
     chartContainer.style.gap = '8px';
     chartContainer.style.padding = '0';
     chartContainer.style.margin = '0';
@@ -2551,131 +2617,20 @@ async function generateColorChart({ center = false } = {}) {
 
     chartContainer.insertBefore(headerRow, chartContainer.firstChild);
 
-    const colorDefinitions = activeColors.map(color => ({
-        ...color,
-        ...getDerivedColorMeta(color),
-    }));
-
-    for (const color of colorDefinitions) {
-        const baseRgb = tinycolor(color.hex).toRgb();
-        const baseRgbArray = [baseRgb.r, baseRgb.g, baseRgb.b];
-        const baseCmyk = convertRgbToCmyk(...baseRgbArray);
-        const baseHls = tinycolor(color.hex).toHsl();
-        const contrastWithWhite = calculateContrastRatio(baseRgbArray, [255, 255, 255]);
-        const contrastWithBlack = calculateContrastRatio(baseRgbArray, [0, 0, 0]);
-        const baseColorName = await getColorName(color.hex);
-
-        const shadeBoxes = colorShades.map(async (shade, index) => {
-            const colorBox = document.createElement('div');
-            colorBox.className = 'color-box';
-            const shadeColors = getShadeColors(color.hex);
-            colorBox.style.backgroundColor = shadeColors[shade];
-            colorBox.style.borderRadius = '8px';
-            colorBox.style.display = 'flex';
-            colorBox.style.flexDirection = 'column';
-            colorBox.style.alignItems = 'flex-start';
-            colorBox.style.justifyContent = 'flex-start';
-            colorBox.style.padding = '10px';
-            colorBox.style.fontSize = '12px';
-            colorBox.style.textAlign = 'left';
-            colorBox.style.position = 'relative';
-
-            if (shade === '500') {
-                colorBox.style.border = '4px solid black';
-            } else {
-                colorBox.style.border = '4px solid rgba(0, 0, 0, 0)';
-            }
-
-            const recalculatedRgb = tinycolor(shadeColors[shade]).toRgb();
-            const recalculatedRgbArray = [recalculatedRgb.r, recalculatedRgb.g, recalculatedRgb.b];
-            const dynamicColorName = await getColorName(shadeColors[shade]);
-            const dynamicNameElement = document.createElement('div');
-            dynamicNameElement.dataset.slot = 'title';
-            dynamicNameElement.textContent = `${dynamicColorName}`;
-            dynamicNameElement.style.fontWeight = 'bold';
-            dynamicNameElement.style.textDecoration = 'underline';
-            dynamicNameElement.style.fontSize = '12pt';
-            colorBox.appendChild(dynamicNameElement);
-
-            const baseColorNameElement = document.createElement('div');
-            baseColorNameElement.dataset.slot = 'subtitle';
-            if (shade === '500') {
-                baseColorNameElement.textContent = `Base Color`;
-            } else {
-                baseColorNameElement.textContent = `${baseColorName} ${shade}`;
-            }
-            baseColorNameElement.style.fontWeight = 'bold';
-            baseColorNameElement.style.fontSize = '10pt';
-            colorBox.appendChild(baseColorNameElement);
-
-            const hexElement = document.createElement('div');
-            hexElement.dataset.slot = 'hex';
-            hexElement.innerHTML = `<strong>Hex:</strong> ${shadeColors[shade].toUpperCase()}`;
-
-            const rgbElement = document.createElement('div');
-            rgbElement.dataset.slot = 'rgb';
-            rgbElement.innerHTML = `<strong>RGB:</strong> ${recalculatedRgbArray.join(', ')}`;
-
-            const cmykElement = document.createElement('div');
-            cmykElement.dataset.slot = 'cmyk';
-            const recalculatedCmyk = convertRgbToCmyk(...recalculatedRgbArray).map(value => isNaN(value) ? 0 : value);
-            cmykElement.innerHTML = `<strong>CMYK:</strong> ${recalculatedCmyk.join(', ')}`;
-
-            const hlsElement = document.createElement('div');
-            hlsElement.dataset.slot = 'hls';
-            const recalculatedHls = tinycolor(shadeColors[shade]).toHsl();
-            const recalculatedHlsArray = [
-                Math.round(recalculatedHls.h),
-                `${Math.round(recalculatedHls.s * 100)}%`,
-                `${Math.round(recalculatedHls.l * 100)}%`
-            ];
-            hlsElement.innerHTML = `<strong>HLS:</strong> ${recalculatedHlsArray.join(', ')}`;
-
-            colorBox.appendChild(hexElement);
-            colorBox.appendChild(rgbElement);
-            colorBox.appendChild(cmykElement);
-            colorBox.appendChild(hlsElement);
-
-            const contrastWithWhiteRatio = parseFloat(calculateContrastRatio(recalculatedRgbArray, [255, 255, 255]));
-            const contrastWithBlackRatio = parseFloat(calculateContrastRatio(recalculatedRgbArray, [0, 0, 0]));
-
-            if (contrastWithWhiteRatio > contrastWithBlackRatio) {
-                colorBox.style.color = '#ffffff';
-            } else if (contrastWithBlackRatio > contrastWithWhiteRatio) {
-                colorBox.style.color = '#000000';
-            } else {
-                colorBox.style.color = contrastWithWhiteRatio >= 4.5 ? '#ffffff' : '#000000';
-            }
-
-            const contrastWithWhiteElement = document.createElement('div');
-            contrastWithWhiteElement.dataset.slot = 'wcagWhite';
-            contrastWithWhiteElement.innerHTML = `<strong>WCAG:White:</strong> ${contrastWithWhiteRatio}:1`;
-            colorBox.appendChild(contrastWithWhiteElement);
-
-            const contrastWithBlackElement = document.createElement('div');
-            contrastWithBlackElement.dataset.slot = 'wcagBlack';
-            contrastWithBlackElement.innerHTML = `<strong>WCAG:Black</strong> ${contrastWithBlackRatio}:1`;
-            colorBox.appendChild(contrastWithBlackElement);
-
-            const sampleTextElement = document.createElement('div');
-            sampleTextElement.dataset.slot = 'sample';
-            sampleTextElement.textContent = 'Gg Aa Rr Qq Ss';
-            sampleTextElement.style.fontSize = '16pt';
-            sampleTextElement.style.fontWeight = 'bold';
-
-            colorBox.appendChild(sampleTextElement);
-
-            if (shade === '900') {
-                const lineBreak = document.createElement('div');
-                lineBreak.style.gridColumn = `span ${colorShades.length + 1}`;
-                chartContainer.appendChild(lineBreak);
-            }
-
-            return colorBox;
-        });
-
-        const colorBoxes = await Promise.all(shadeBoxes);
-        colorBoxes.forEach(box => chartContainer.appendChild(box));
+    const colorsToRender = activeColors.map(color => color.hex);
+    for (const baseHex of colorsToRender) {
+        const baseColorName = await getColorName(baseHex);
+        const shadeColors = getShadeColors(baseHex);
+        const shadeBoxes = await Promise.all(colorShades.map(async (shade) => {
+            const metrics = getColorMetrics(shadeColors[shade]);
+            const name = await getColorName(metrics.hex);
+            const isBase = shade === '500';
+            const subtitle = isBase ? 'Base Color' : `${baseColorName} ${shade}`;
+            return buildColorSwatch(metrics, name, subtitle, isBase);
+        }));
+        const lineBreak = document.createElement('div');
+        lineBreak.style.gridColumn = `span ${colorShades.length + 1}`;
+        chartContainer.append(lineBreak, ...shadeBoxes);
     }
 
     // Chart container already attached to world.
@@ -2698,6 +2653,7 @@ async function generateColorChart({ center = false } = {}) {
 
 async function renderChart({ center = false } = {}) {
     // Clear existing chart before re-render.
+    clearSwatchDetails();
     worldEl.innerHTML = '';
     await generateColorChart({ center });
     // Ensure transform/status stay current.
