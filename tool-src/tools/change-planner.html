@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Crypto Change Planner · Ted’s Tools</title><style>
+/* ============================================================
+   Ted's Tools — colors_and_type.css
+   The canonical token file. Import this in any artifact:
+       Use the embedded stylesheet tokens below.
+   Use the CSS vars below — never hardcode hex or px.
+
+   Primary mode: DARK. Light mode is provided but Ted's Tools
+   ship dark-first because the audience is developers in a
+   terminal-adjacent context.
+   ============================================================ */
+
+/* ---- Webfonts -------------------------------------------------
+   Inter Tight (display), Inter (body), JetBrains Mono (code/UI).
+   Loaded from Google Fonts CDN; offline notes in /fonts/README.md.
+   ----------------------------------------------------------- */
+
+/* ===============================================================
+   1. PALETTE — raw colors. Reference these only from the semantic
+      layer below.
+   =============================================================== */
+:root {
+  /* Dark-mode surfaces — a hair warmer than GitHub's #0d1117. */
+  --plt-bg-900:    #0c0f14;   /* page background, deepest */
+  --plt-bg-800:    #11151b;   /* sunken / textarea */
+  --plt-bg-700:    #161b22;   /* default panel surface */
+  --plt-bg-600:    #1c222b;   /* panel hover / raised */
+  --plt-bg-500:    #232a35;   /* even higher elevation, modal */
+  --plt-bg-mark:   #2c333a;   /* title-highlight box (the brand move) */
+
+  --plt-line-700:  #21262d;   /* faint divider */
+  --plt-line-600:  #30363d;   /* default 1px panel border */
+  --plt-line-500:  #484f58;   /* heavy / focus rule */
+
+  --plt-fg-50:     #f4f6f8;   /* highest contrast text */
+  --plt-fg-100:    #e6edf3;   /* primary text */
+  --plt-fg-200:    #b1bac4;   /* secondary text */
+  --plt-fg-300:    #7d8590;   /* muted helper text */
+  --plt-fg-400:    #6e7681;   /* placeholder, disabled label */
+  --plt-fg-500:    #484f58;   /* lowest readable / icon ghost */
+
+  /* Light-mode surfaces — same hues, inverted lightness. */
+  --plt-paper-50:  #ffffff;
+  --plt-paper-100: #f6f8fa;   /* light page bg */
+  --plt-paper-200: #eaeef2;
+  --plt-paper-300: #d0d7de;
+  --plt-paper-400: #afb8c1;
+
+  /* Blue — primary action (Render, Analyze, Pick Script). */
+  --plt-blue-700:  #1158c7;
+  --plt-blue-600:  #1f6feb;   /* primary button bg */
+  --plt-blue-500:  #388bfd;   /* hover */
+  --plt-blue-300:  #79b8ff;
+  --plt-blue-100:  rgba(31, 111, 235, 0.15);
+
+  /* Copper — secondary action, status-ready bullet, About footer. */
+  --plt-copper-700: #c25a1e;
+  --plt-copper-600: #f0883e;   /* default copper accent */
+  --plt-copper-500: #ff9b51;   /* hover */
+  --plt-copper-100: rgba(240, 136, 62, 0.14);
+  --plt-copper-bg-deep: #2a1408;   /* status banner ground (dark) */
+  --plt-copper-bg-mid:  #391d09;
+  --plt-copper-border:  #5c2d10;
+
+  /* Status hues — moss/mustard/clay, dark-mode tuned. */
+  --plt-moss-600:    #3fb950;   /* success fg on banner */
+  --plt-moss-bg:     #0d2818;
+  --plt-moss-border: #1f5436;
+
+  --plt-mustard-600: #d29922;
+  --plt-mustard-bg:  #2c2410;
+  --plt-mustard-border: #614a1e;
+
+  --plt-clay-600:    #f85149;
+  --plt-clay-bg:     #2e1112;
+  --plt-clay-border: #67272a;
+}
+
+/* ===============================================================
+   2. SEMANTIC TOKENS — dark mode (default).
+   =============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surface */
+  --bg:           var(--plt-bg-900);
+  --bg-sunken:    var(--plt-bg-800);
+  --bg-raised:   var(--plt-bg-700);
+  --bg-card:     var(--plt-bg-700);
+  --bg-inset:    var(--plt-bg-800);
+  --bg-hover:    var(--plt-bg-600);
+  --bg-modal:    var(--plt-bg-500);
+  --bg-overlay:  rgba(0, 0, 0, 0.6);
+  --bg-mark:     var(--plt-bg-mark);     /* the title highlight box */
+
+  /* Foreground */
+  --fg:           var(--plt-fg-100);
+  --fg-strong:    var(--plt-fg-50);
+  --fg-2:         var(--plt-fg-200);
+  --fg-muted:     var(--plt-fg-300);
+  --fg-placeholder: var(--plt-fg-400);
+  --fg-ghost:     var(--plt-fg-500);
+  --fg-on-accent: #ffffff;   /* text on blue button */
+  --fg-on-copper: #1a0c04;   /* text on filled copper (rare) */
+
+  /* Lines */
+  --rule:        var(--plt-line-600);
+  --rule-soft:   var(--plt-line-700);
+  --rule-strong: var(--plt-line-500);
+
+  /* Action — blue is primary, copper is secondary. */
+  --accent:        var(--plt-blue-600);
+  --accent-hover:  var(--plt-blue-500);
+  --accent-active: var(--plt-blue-700);
+  --accent-tint:   var(--plt-blue-100);
+
+  --copper:        var(--plt-copper-600);
+  --copper-hover:  var(--plt-copper-500);
+  --copper-tint:   var(--plt-copper-100);
+
+  --link:          var(--plt-blue-300);
+  --link-hover:    var(--plt-blue-500);
+
+  /* Status colors */
+  --success:        var(--plt-moss-600);
+  --success-bg:     var(--plt-moss-bg);
+  --success-border: var(--plt-moss-border);
+
+  --warn:           var(--plt-mustard-600);
+  --warn-bg:        var(--plt-mustard-bg);
+  --warn-border:    var(--plt-mustard-border);
+
+  --error:          var(--plt-clay-600);
+  --error-bg:       var(--plt-clay-bg);
+  --error-border:   var(--plt-clay-border);
+
+  /* Status-ready uses copper (this is the Ted's Tools default
+     "Ready — …" banner across every tool). */
+  --ready:          var(--plt-copper-600);
+  --ready-bg:       var(--plt-copper-bg-deep);
+  --ready-border:   var(--plt-copper-border);
+
+  /* Selection */
+  --selection-bg: rgba(31, 111, 235, 0.35);
+  --selection-fg: var(--plt-fg-50);
+
+  /* ----------- Type families ----------- */
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'IBM Plex Mono', 'Menlo', monospace;
+
+  /* ----------- Type scale ----------- */
+  --fs-display:   42px;   /* tool title — "QR Builder" */
+  --fs-h1:        32px;
+  --fs-h2:        22px;
+  --fs-h3:        17px;   /* panel headers — "Options" */
+  --fs-h4:        14px;
+  --fs-body:      14px;   /* default UI text */
+  --fs-body-lg:   15px;   /* longer-form running text */
+  --fs-small:     13px;
+  --fs-micro:     12px;
+  --fs-eyebrow:   11px;
+
+  /* ----------- Line heights ----------- */
+  --lh-tight:     1.15;
+  --lh-snug:      1.3;
+  --lh-normal:    1.5;
+  --lh-loose:     1.65;
+
+  /* ----------- Letter spacing ----------- */
+  --tracking-tight:    -0.02em;   /* display + h1 */
+  --tracking-normal:   -0.01em;   /* h2/h3 */
+  --tracking-body:     0;
+  --tracking-wide:     0.04em;
+  --tracking-eyebrow:  0.08em;
+
+  /* ----------- Weights ----------- */
+  --fw-regular:   400;
+  --fw-medium:    500;
+  --fw-semibold:  600;
+  --fw-bold:      700;
+  --fw-black:     800;
+
+  /* ----------- Spacing scale (4-pt) ----------- */
+  --s-0:    0;
+  --s-1:    4px;
+  --s-2:    8px;
+  --s-3:    12px;
+  --s-4:    16px;
+  --s-5:    20px;
+  --s-6:    24px;
+  --s-7:    32px;
+  --s-8:    48px;
+  --s-9:    64px;
+
+  /* ----------- Radii — slightly softer than I previously set. ----------- */
+  --r-0:   0;
+  --r-1:   4px;      /* small chips, kbd */
+  --r-2:   6px;      /* buttons, inputs */
+  --r-3:   8px;      /* panels, cards (default) */
+  --r-4:   12px;     /* large surfaces / modal */
+  --r-pill: 999px;   /* segment / category pill */
+
+  /* ----------- Borders ----------- */
+  --bw-1:  1px;
+  --bw-2:  2px;
+  --border:        var(--bw-1) solid var(--rule);
+  --border-soft:   var(--bw-1) solid var(--rule-soft);
+  --border-strong: var(--bw-1) solid var(--rule-strong);
+
+  /* ----------- Shadows — soft and short for dark mode. ----------- */
+  --shadow-0:     none;
+  --shadow-1:     0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-2:     0 1px 0 rgba(0, 0, 0, 0.3),
+                  0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3:     0 2px 0 rgba(0, 0, 0, 0.3),
+                  0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.35);
+
+  /* ----------- Motion ----------- */
+  --ease-out:    cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in:     cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-stand:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-normal:  180ms;
+  --dur-slow:    280ms;
+
+  /* ----------- Layout ----------- */
+  --content-max:    72ch;
+  --tool-max:       1280px;
+  --gutter:         var(--s-6);
+  --safe-padding:   var(--s-7);
+
+  /* z stack */
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sticky:  100;
+  --z-overlay: 1000;
+  --z-modal:   1100;
+  --z-toast:   1200;
+}
+
+/* ===============================================================
+   3. LIGHT MODE — provided for parity; not the default.
+      Activate explicitly with <html data-theme="light">.
+   =============================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg:          var(--plt-paper-100);
+  --bg-sunken:   var(--plt-paper-200);
+  --bg-raised:   var(--plt-paper-50);
+  --bg-card:     var(--plt-paper-50);
+  --bg-inset:    var(--plt-paper-100);
+  --bg-hover:    var(--plt-paper-200);
+  --bg-modal:    var(--plt-paper-50);
+  --bg-overlay:  rgba(15, 18, 22, 0.55);
+  --bg-mark:     #ebe5d4;
+
+  --fg:           #1f2328;
+  --fg-strong:    #0d1117;
+  --fg-2:         #4a5159;
+  --fg-muted:     #59636e;
+  --fg-placeholder: #8c959f;
+  --fg-ghost:     #afb8c1;
+  --fg-on-accent: #ffffff;
+  --fg-on-copper: #ffffff;
+
+  --rule:        var(--plt-paper-300);
+  --rule-soft:   var(--plt-paper-200);
+  --rule-strong: var(--plt-paper-400);
+
+  --link:        #0969da;
+  --link-hover:  #0550ae;
+
+  --ready:        #c25a1e;
+  --ready-bg:     #fff1e5;
+  --ready-border: #ffd6b3;
+
+  --success-bg:    #dafbe1;
+  --success-border:#b4f1c3;
+  --success:       #1a7f37;
+
+  --warn-bg:    #fff8c5;
+  --warn-border:#eac54f;
+  --warn:       #9a6700;
+
+  --error-bg:    #ffebe9;
+  --error-border:#ffc1ba;
+  --error:       #cf222e;
+
+  --selection-bg: rgba(31, 111, 235, 0.20);
+  --selection-fg: #0d1117;
+
+  --shadow-1: 0 1px 0 rgba(31, 35, 40, 0.04);
+  --shadow-2: 0 1px 0 rgba(31, 35, 40, 0.04),
+              0 4px 12px -2px rgba(31, 35, 40, 0.08);
+  --shadow-3: 0 2px 0 rgba(31, 35, 40, 0.04),
+              0 12px 28px -6px rgba(31, 35, 40, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.30);
+}
+
+/* ===============================================================
+   4. RESET — just enough.
+   =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+  font-feature-settings: 'cv11', 'ss01', 'kern';   /* Inter niceties */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--selection-bg); color: var(--selection-fg); }
+
+/* ===============================================================
+   5. SEMANTIC TYPE — element-level defaults.
+   =============================================================== */
+.t-display, .display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+}
+
+/* Title with the selection-highlight word — the signature pattern.
+   Mark up like:  <h1 class="t-tool-title">QR <mark>Builder</mark> —
+                  <span class="t-tool-sub">QR Code Generator</span></h1>   */
+.t-tool-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.t-tool-title mark {
+  background: var(--bg-mark);
+  color: var(--fg-strong);
+  padding: 0 0.08em;
+  border-radius: 4px;
+  margin: 0 0.02em;
+}
+.t-tool-sub {
+  font-weight: var(--fw-medium);
+  color: var(--fg-muted);
+  margin-left: 0.3em;
+}
+
+h1, .t-h1 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0 0 var(--s-5) 0;
+}
+h2, .t-h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-normal);
+  color: var(--fg-strong);
+  margin: var(--s-7) 0 var(--s-3) 0;
+}
+h3, .t-h3 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+h4, .t-h4 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-5) 0 var(--s-2) 0;
+}
+
+.t-eyebrow {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-eyebrow);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--fg-muted);
+}
+
+p, .t-body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
+  color: var(--fg);
+  margin: 0 0 var(--s-4) 0;
+  max-width: var(--content-max);
+}
+.t-small, small  { font-size: var(--fs-small); line-height: var(--lh-normal); color: var(--fg-2); }
+.t-micro         { font-family: var(--font-body); font-size: var(--fs-micro); color: var(--fg-muted); }
+.t-mono          { font-family: var(--font-mono); }
+.t-muted         { color: var(--fg-muted); }
+
+code, .t-code, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-inset);
+  padding: 0.08em 0.36em;
+  border: var(--bw-1) solid var(--rule-soft);
+  border-radius: var(--r-1);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: var(--fw-medium);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  border: var(--bw-1) solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  padding: 0.12em 0.48em;
+  display: inline-block;
+}
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: var(--lh-normal);
+  background: var(--bg-inset);
+  border: var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  overflow-x: auto;
+  color: var(--fg);
+}
+pre code { background: none; border: 0; padding: 0; }
+
+a, .t-link {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+a:hover { color: var(--link-hover); border-bottom-color: currentColor; }
+
+hr {
+  border: 0;
+  border-top: var(--border-soft);
+  margin: var(--s-6) 0;
+}
+
+/* Tool tagline that sits under the title (e.g.
+   "Paste text or a URL, and get a clean QR code. Press ⌘+Enter to render.") */
+.t-tagline {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  margin: var(--s-2) 0 var(--s-5) 0;
+  line-height: var(--lh-normal);
+}
+.t-tagline kbd { vertical-align: baseline; }
+
+/* About-footer paragraph. Bold-prefix the tool name. */
+.t-about {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--ready);
+  line-height: var(--lh-normal);
+}
+.t-about strong { color: var(--ready); font-weight: var(--fw-bold); }
+
+/* ===============================================================
+   6. LOCAL @font-face FALLBACK — see /fonts/README.md.
+   =============================================================== */
+/*
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterVariable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterTight-Variable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display: swap; }
+*/
+*{box-sizing:border-box}body{background:var(--bg);color:var(--fg);font:1rem/1.55 system-ui,sans-serif;margin:0}main{max-width:72rem;margin:auto;padding:clamp(1rem,4vw,3rem)}nav{display:flex;justify-content:space-between;border-bottom:1px solid var(--rule);padding-bottom:1rem}a{color:var(--plt-blue-300)}h1{font-size:clamp(2rem,5vw,3.4rem);letter-spacing:-.05em;line-height:1.08;margin-bottom:.5rem}h2,h3{line-height:1.2}mark{background:var(--bg-mark);color:inherit;border-radius:.18em;padding:0 .12em}header p{color:var(--fg-2);max-width:65ch}#status,footer{background:var(--plt-copper-bg-deep);color:var(--copper);border:1px solid var(--plt-copper-border);padding:.8rem 1rem;border-radius:.5rem}section,.box{background:var(--bg-card);border:1px solid var(--rule);border-radius:.55rem;padding:1.1rem}section{margin:1rem 0}h2,h3{margin-top:0}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}.layout section{margin:0}label{font-size:.89rem;display:block;color:var(--fg-2);margin:.6rem 0 .2rem}select,input,button{font:inherit;border-radius:.4rem;padding:.55rem .65rem;border:1px solid var(--rule-strong);background:var(--bg-inset);color:var(--fg);max-width:100%}select,input{width:100%}button{cursor:pointer;background:var(--bg-raised)}button:hover{border-color:var(--copper)}:focus-visible{outline:3px solid var(--plt-blue-300);outline-offset:2px}.actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:1rem}.path{border-left:3px solid var(--copper);padding:0 0 0 1rem;margin:1.5rem .3rem}.path li{list-style:none;margin:1.4rem 0}.cap{display:block;color:var(--copper);font:.78rem/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.07em}.val{display:block;font-weight:650;overflow-wrap:anywhere}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;border-bottom:1px solid var(--rule);padding:.6rem 0;overflow-wrap:anywhere}.row small{display:block;color:var(--fg-2)}.note{color:var(--fg-2);font-size:.92rem}summary{cursor:pointer}footer{margin:1rem 0}fieldset{border:0;padding:0;margin:0}strong{color:var(--fg-strong)}@media(max-width:44rem){.layout,.row{grid-template-columns:1fr}.row{gap:.15rem}nav{gap:1rem}}[hidden]{display:none!important}
+</style></head><body><main><nav><b>Ted’s Tools</b><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">← Read the cryptography article</a></nav>
+<header><h1>Crypto Change <mark>Planner</mark></h1><p>Choose a dependency. Change the evidence and see who needs to act before an upgrade can proceed.</p></header>
+<p id="status" role="status">Six fictional dependencies loaded. Changes stay in this tab until exported.</p>
+<div class="layout"><section><h2>Inventory</h2><label for="pick">Edit a dependency</label><select id="pick"></select>
+<label for="asset">Asset or service</label><input id="asset" maxlength="100">
+<label for="role">Cryptographic job</label><select id="role"><option value="chain">Public website certificate chain</option><option value="boot">Firmware boot verification</option><option value="exchange">Connection key establishment</option><option value="data">Data encryption</option></select>
+<label for="condition">Evidence for this job</label><select id="condition"></select>
+<label for="owner">Accountable team</label><input id="owner" maxlength="100">
+<label for="proof">Evidence reference or next source</label><input id="proof" maxlength="250">
+<label for="lead">Calendar days needed for the change</label><input id="lead" type="number" min="0" max="3650" step="1">
+<div class="actions"><button id="add">Add dependency</button><button id="remove">Remove selected</button></div></section>
+<section><h2>Decision path</h2><ol class="path" aria-live="polite" aria-atomic="true" id="path"></ol><p class="note" id="why"></p><p id="source"></p></section></div>
+<section><h2>Worklist</h2><div id="work"></div><div class="actions"><button id="download">Export CSV</button><button id="load">Import CSV</button><input type="file" accept=".csv,text/csv" id="upload" hidden></div>
+<details><summary>How to use your inventory</summary><p>Export the samples as a template. Import replaces the current list after validation. Keep the six input headers. Role and condition use the codes in the export. Derived result columns are recalculated. Empty evidence and lead times stay unresolved. One row describes one job, so a gateway can appear twice.</p></details></section>
+<footer><b>About Crypto Change Planner.</b> This worksheet applies dated planning rules to facts you supply. It does not connect to endpoints or verify supplier documents. The browser rule reflects Chrome’s Dec. 3, 2026 announcement. The firmware scenarios assume your organization requires a different first-stage verifier during the equipment’s service life.</footer>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id);
+const rules={
+ chain:{ca256:['P-256 CA found on the public trust path','Arrange a replacement chain','Work with the issuer and test the path before March 15, 2027.'],leaf256:['Only the site key uses P-256. All CA keys checked.','Review the site key separately','The announced CA-key rule does not match. Chrome separately recommends replacing site P-256 keys.'],other:['Complete path. No CA key uses P-256.','Record the reviewed chain','No match to this specific rule. Other browser checks still apply.'],unknown:['Incomplete chain or unknown CA key','Obtain the client’s certificate path','A leaf certificate alone cannot settle this question.']},
+ boot:{changeable:['Supported verifier update documented','Schedule a qualification test','Demonstrate the approved transition and recovery on the same hardware revision.'],fixed:['Fixed verifier. Vendor confirms no supported transition.','Assess retrofit or replacement','Obtain a supported retrofit or replacement quote and a maintenance window. Compare with planned retirement.'],unknown:['Update path unconfirmed','Request supplier evidence','Ask which stage can verify the new format, and request revision-specific evidence.']},
+ exchange:{hybrid:['Hybrid exchange observed on the tested path','Record tested clients and coverage','Check other clients and intermediaries before extending this observation to the service.'],classical:['Only classical exchange observed','Test a hybrid connection','Prioritize by data confidentiality lifetime and client compatibility.'],unknown:['Negotiated method unknown','Obtain handshake evidence','A certificate chain does not identify the negotiated exchange.']},
+ data:{verified:['Encryption and key lifecycle documented','Record the data protection evidence','Record algorithm, mode, key custody and retention requirements separately from transport.'],unknown:['Algorithm or key lifecycle unknown','Find the data encryption owner','Ask how the stored record is encrypted, where its key lives and when it can be retired.']}
+};
+const urls={chain:['Chrome’s announced CA rule','https://blog.google/security/keeping-https-connections-safe-in-chrome/'],boot:['NSA’s equipment guidance','https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/'],exchange:['NIST on key establishment','https://csrc.nist.gov/pubs/fips/203/final'],data:['NIST on authenticated encryption','https://csrc.nist.gov/pubs/sp/800/38/d/final']};
+const fields=['asset','role','condition','owner','proof','lead'];
+const samples=[
+ ['Shipping portal','chain','ca256','Web operations','Fictional chain report · intermediate P-256',21],
+ ['Packing station','chain','leaf256','Service desk','Fictional path · leaf P-256, all authorities P-384',7],
+ ['Conveyor controller','boot','unknown','Plant engineering','Supplier response pending',null],
+ ['Dock controller','boot','fixed','Facilities','Example vendor letter · revision B',120],
+ ['Depot gateway','exchange','hybrid','Network operations','Fictional client interoperability trial',14],
+ ['Depot gateway','boot','changeable','Field engineering','Example bulletin · revision C',28]];
+let rows=samples.map(r=>Object.fromEntries(fields.map((f,i)=>[f,r[i]??'']))), selected=0;
+function elem(tag,txt,cls){const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e}
+function option(v,l){return new Option(l,v)}
+function result(r){
+ const [observation,action,why]=rules[r.role][r.condition];
+ if(!r.proof.trim() && r.condition!=='unknown')return {observation,action:'Document the evidence',why:'This entry has no supporting reference. Confirm the stated observation before scheduling the proposed change.',date:''};
+ let date='';
+ if(r.role==='chain' && r.condition==='ca256' && String(r.lead)!=='')date=new Date(Date.UTC(2027,2,14)-Number(r.lead)*86400000).toISOString().slice(0,10);
+ return {observation,action,why,date}
+}
+const roleLabels = Object.fromEntries(Array.from($('role').options, entry => [entry.value, entry.label]));
+function options(){
+ const choices = rows.map((r, i) => option(i, (r.asset || 'Unnamed dependency') + ' · ' + roleLabels[r.role]));
+ $('pick').replaceChildren(...choices);
+ $('pick').value = selected;
+}
+function form(){options();const r=rows[selected];for(const f of fields){if(f==='condition')$('condition').replaceChildren(...Object.entries(rules[r.role]).map(([k,v])=>option(k,v[0])));$(f).value=r[f]} outputs()}
+function outputs(){const r=rows[selected],v=result(r);const nodes=[['Observed',v.observation],['Next action',v.action],['Owner',r.owner||'Assign an owner']];
+ if(r.role==='chain' && r.condition==='ca256')nodes.push(['Planning date',v.date?'Start by '+v.date+' to finish by March 14, before the announced change.':'Confirm evidence and lead time to calculate a start date.']);
+ $('path').replaceChildren(...nodes.map(([label,value])=>{const li=document.createElement('li');li.append(elem('span',label,'cap'),elem('span',value,'val'));return li}));
+ $('why').textContent=v.why;const a=elem('a',urls[r.role][0]);a.href=urls[r.role][1];$('source').replaceChildren(a);
+ $('work').replaceChildren(...rows.map(r=>{const div=elem('div','','row'),name=elem('b',r.asset||'Unnamed dependency'),info=elem('div',result(r).action);name.append(elem('small',roleLabels[r.role]));info.append(elem('small',r.owner||'Owner unassigned'));div.append(name,info);return div}));$('remove').disabled=rows.length===1}
+$('pick').onchange=e=>{selected=Number(e.target.value);form()};
+for(const f of fields)$(f).addEventListener(['role','condition'].includes(f)?'change':'input',()=>{
+ const r=rows[selected],value=$(f).value;
+ if(f==='lead'&&!$(f).validity.valid){r.lead='';outputs();$('status').textContent='Enter a whole lead time from 0 to 3650 days.';return}
+ r[f]=value;if(f==='role'){r.condition='unknown';r.proof='';form()}else{if(f==='asset')options();if(f==='condition'){r.proof='';$('proof').value=''}outputs()}$('status').textContent='Worklist updated. Export to keep these changes.'
+});
+$('add').onclick=()=>{rows.push({asset:'New dependency',role:'chain',condition:'unknown',owner:'',proof:'',lead:''});selected=rows.length-1;form();$('asset').focus();$('asset').select()};
+$('remove').onclick=()=>{if(rows.length<2)return;rows.splice(selected,1);selected=Math.min(selected,rows.length-1);form();$('status').textContent='Selected dependency removed.'};
+function csv(rowsIn){
+ return rowsIn.map(r=>r.map(x=>{let s=String(x);if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}).join(',')).join('\r\n')
+}
+function parseCSV(text){const records=[];let row=[],field='',quoted=false,afterQuote=false;
+ for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"' && text[i+1]==='"'){field+='"';i++}else if(c==='"'){quoted=false;afterQuote=true}else field+=c;continue}
+ if(c===','||c==='\r'||c==='\n'){row.push(field);field='';afterQuote=false;if(c!==','){if(c==='\r'&&text[i+1]==='\n')i++;records.push(row);row=[]}continue}
+ if(afterQuote)throw Error('Unexpected character after closing quote.');
+ if(c==='"'){if(field)throw Error('Invalid quote in field.');quoted=true}else field+=c}
+ if(quoted)throw Error('Unclosed quotation mark.');if(row.length||field||afterQuote){row.push(field);records.push(row)}return records}
+$('download').onclick=()=>{const body=csv([[...fields,'action','start_by'],...rows.map(r=>[...fields.map(f=>r[f]),result(r).action,result(r).date])]);const url=URL.createObjectURL(new Blob([body],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='crypto-change-worklist.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
+$('load').onclick=()=>$('upload').click();$('upload').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>1000000)throw Error('Use a file smaller than 1 MB.');const [header,...data]=parseCSV((await file.text()).replace(/^\uFEFF/,''));if(!header||!fields.every(f=>header.includes(f))||new Set(header).size!==header.length)throw Error('Use the exported CSV headers.');
+ if(!data.length||data.length>1000)throw Error('Import 1 to 1000 rows.');const next=data.map((line,i)=>{const r=Object.fromEntries(fields.map(f=>[f,line[header.indexOf(f)]??'']));if(line.length!==header.length||!r.asset.trim()||!Object.hasOwn(rules,r.role)||!Object.hasOwn(rules[r.role],r.condition)||(r.lead!==''&&(!/^\d+$/.test(r.lead)||Number(r.lead)>3650)))throw Error('Check the values in row '+(i+2)+'.');return r});rows=next;selected=0;form();$('status').textContent=rows.length+' dependencies imported.'}catch(error){$('status').textContent='Import stopped. '+error.message}finally{e.target.value=''}};
+form();
+</script></body></html>

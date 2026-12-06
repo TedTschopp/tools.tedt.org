@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="An offline, interactive lesson in certificate chains, signatures, trust anchors, and the announced Chrome P-256 CA-key transition.">
+<title>Certificate Chain — Crypto Workshop</title>
+<style>
+/* Canonical Ted’s Tools tokens embedded for offline, single-file use. Remote font import omitted. */
+/* ============================================================
+   Ted's Tools — colors_and_type.css
+   The canonical token file. Import this in any artifact:
+       Use the embedded stylesheet tokens below.
+   Use the CSS vars below — never hardcode hex or px.
+
+   Primary mode: DARK. Light mode is provided but Ted's Tools
+   ship dark-first because the audience is developers in a
+   terminal-adjacent context.
+   ============================================================ */
+
+/* ---- Webfonts -------------------------------------------------
+   Inter Tight (display), Inter (body), JetBrains Mono (code/UI).
+   Loaded from Google Fonts CDN; offline notes in /fonts/README.md.
+   ----------------------------------------------------------- */
+
+/* ===============================================================
+   1. PALETTE — raw colors. Reference these only from the semantic
+      layer below.
+   =============================================================== */
+:root {
+  /* Dark-mode surfaces — a hair warmer than GitHub's #0d1117. */
+  --plt-bg-900:    #0c0f14;   /* page background, deepest */
+  --plt-bg-800:    #11151b;   /* sunken / textarea */
+  --plt-bg-700:    #161b22;   /* default panel surface */
+  --plt-bg-600:    #1c222b;   /* panel hover / raised */
+  --plt-bg-500:    #232a35;   /* even higher elevation, modal */
+  --plt-bg-mark:   #2c333a;   /* title-highlight box (the brand move) */
+
+  --plt-line-700:  #21262d;   /* faint divider */
+  --plt-line-600:  #30363d;   /* default 1px panel border */
+  --plt-line-500:  #484f58;   /* heavy / focus rule */
+
+  --plt-fg-50:     #f4f6f8;   /* highest contrast text */
+  --plt-fg-100:    #e6edf3;   /* primary text */
+  --plt-fg-200:    #b1bac4;   /* secondary text */
+  --plt-fg-300:    #7d8590;   /* muted helper text */
+  --plt-fg-400:    #6e7681;   /* placeholder, disabled label */
+  --plt-fg-500:    #484f58;   /* lowest readable / icon ghost */
+
+  /* Light-mode surfaces — same hues, inverted lightness. */
+  --plt-paper-50:  #ffffff;
+  --plt-paper-100: #f6f8fa;   /* light page bg */
+  --plt-paper-200: #eaeef2;
+  --plt-paper-300: #d0d7de;
+  --plt-paper-400: #afb8c1;
+
+  /* Blue — primary action (Render, Analyze, Pick Script). */
+  --plt-blue-700:  #1158c7;
+  --plt-blue-600:  #1f6feb;   /* primary button bg */
+  --plt-blue-500:  #388bfd;   /* hover */
+  --plt-blue-300:  #79b8ff;
+  --plt-blue-100:  rgba(31, 111, 235, 0.15);
+
+  /* Copper — secondary action, status-ready bullet, About footer. */
+  --plt-copper-700: #c25a1e;
+  --plt-copper-600: #f0883e;   /* default copper accent */
+  --plt-copper-500: #ff9b51;   /* hover */
+  --plt-copper-100: rgba(240, 136, 62, 0.14);
+  --plt-copper-bg-deep: #2a1408;   /* status banner ground (dark) */
+  --plt-copper-bg-mid:  #391d09;
+  --plt-copper-border:  #5c2d10;
+
+  /* Status hues — moss/mustard/clay, dark-mode tuned. */
+  --plt-moss-600:    #3fb950;   /* success fg on banner */
+  --plt-moss-bg:     #0d2818;
+  --plt-moss-border: #1f5436;
+
+  --plt-mustard-600: #d29922;
+  --plt-mustard-bg:  #2c2410;
+  --plt-mustard-border: #614a1e;
+
+  --plt-clay-600:    #f85149;
+  --plt-clay-bg:     #2e1112;
+  --plt-clay-border: #67272a;
+}
+
+/* ===============================================================
+   2. SEMANTIC TOKENS — dark mode (default).
+   =============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surface */
+  --bg:           var(--plt-bg-900);
+  --bg-sunken:    var(--plt-bg-800);
+  --bg-raised:   var(--plt-bg-700);
+  --bg-card:     var(--plt-bg-700);
+  --bg-inset:    var(--plt-bg-800);
+  --bg-hover:    var(--plt-bg-600);
+  --bg-modal:    var(--plt-bg-500);
+  --bg-overlay:  rgba(0, 0, 0, 0.6);
+  --bg-mark:     var(--plt-bg-mark);     /* the title highlight box */
+
+  /* Foreground */
+  --fg:           var(--plt-fg-100);
+  --fg-strong:    var(--plt-fg-50);
+  --fg-2:         var(--plt-fg-200);
+  --fg-muted:     var(--plt-fg-300);
+  --fg-placeholder: var(--plt-fg-400);
+  --fg-ghost:     var(--plt-fg-500);
+  --fg-on-accent: #ffffff;   /* text on blue button */
+  --fg-on-copper: #1a0c04;   /* text on filled copper (rare) */
+
+  /* Lines */
+  --rule:        var(--plt-line-600);
+  --rule-soft:   var(--plt-line-700);
+  --rule-strong: var(--plt-line-500);
+
+  /* Action — blue is primary, copper is secondary. */
+  --accent:        var(--plt-blue-600);
+  --accent-hover:  var(--plt-blue-500);
+  --accent-active: var(--plt-blue-700);
+  --accent-tint:   var(--plt-blue-100);
+
+  --copper:        var(--plt-copper-600);
+  --copper-hover:  var(--plt-copper-500);
+  --copper-tint:   var(--plt-copper-100);
+
+  --link:          var(--plt-blue-300);
+  --link-hover:    var(--plt-blue-500);
+
+  /* Status colors */
+  --success:        var(--plt-moss-600);
+  --success-bg:     var(--plt-moss-bg);
+  --success-border: var(--plt-moss-border);
+
+  --warn:           var(--plt-mustard-600);
+  --warn-bg:        var(--plt-mustard-bg);
+  --warn-border:    var(--plt-mustard-border);
+
+  --error:          var(--plt-clay-600);
+  --error-bg:       var(--plt-clay-bg);
+  --error-border:   var(--plt-clay-border);
+
+  /* Status-ready uses copper (this is the Ted's Tools default
+     "Ready — …" banner across every tool). */
+  --ready:          var(--plt-copper-600);
+  --ready-bg:       var(--plt-copper-bg-deep);
+  --ready-border:   var(--plt-copper-border);
+
+  /* Selection */
+  --selection-bg: rgba(31, 111, 235, 0.35);
+  --selection-fg: var(--plt-fg-50);
+
+  /* ----------- Type families ----------- */
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'IBM Plex Mono', 'Menlo', monospace;
+
+  /* ----------- Type scale ----------- */
+  --fs-display:   42px;   /* tool title — "QR Builder" */
+  --fs-h1:        32px;
+  --fs-h2:        22px;
+  --fs-h3:        17px;   /* panel headers — "Options" */
+  --fs-h4:        14px;
+  --fs-body:      14px;   /* default UI text */
+  --fs-body-lg:   15px;   /* longer-form running text */
+  --fs-small:     13px;
+  --fs-micro:     12px;
+  --fs-eyebrow:   11px;
+
+  /* ----------- Line heights ----------- */
+  --lh-tight:     1.15;
+  --lh-snug:      1.3;
+  --lh-normal:    1.5;
+  --lh-loose:     1.65;
+
+  /* ----------- Letter spacing ----------- */
+  --tracking-tight:    -0.02em;   /* display + h1 */
+  --tracking-normal:   -0.01em;   /* h2/h3 */
+  --tracking-body:     0;
+  --tracking-wide:     0.04em;
+  --tracking-eyebrow:  0.08em;
+
+  /* ----------- Weights ----------- */
+  --fw-regular:   400;
+  --fw-medium:    500;
+  --fw-semibold:  600;
+  --fw-bold:      700;
+  --fw-black:     800;
+
+  /* ----------- Spacing scale (4-pt) ----------- */
+  --s-0:    0;
+  --s-1:    4px;
+  --s-2:    8px;
+  --s-3:    12px;
+  --s-4:    16px;
+  --s-5:    20px;
+  --s-6:    24px;
+  --s-7:    32px;
+  --s-8:    48px;
+  --s-9:    64px;
+
+  /* ----------- Radii — slightly softer than I previously set. ----------- */
+  --r-0:   0;
+  --r-1:   4px;      /* small chips, kbd */
+  --r-2:   6px;      /* buttons, inputs */
+  --r-3:   8px;      /* panels, cards (default) */
+  --r-4:   12px;     /* large surfaces / modal */
+  --r-pill: 999px;   /* segment / category pill */
+
+  /* ----------- Borders ----------- */
+  --bw-1:  1px;
+  --bw-2:  2px;
+  --border:        var(--bw-1) solid var(--rule);
+  --border-soft:   var(--bw-1) solid var(--rule-soft);
+  --border-strong: var(--bw-1) solid var(--rule-strong);
+
+  /* ----------- Shadows — soft and short for dark mode. ----------- */
+  --shadow-0:     none;
+  --shadow-1:     0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-2:     0 1px 0 rgba(0, 0, 0, 0.3),
+                  0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3:     0 2px 0 rgba(0, 0, 0, 0.3),
+                  0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.35);
+
+  /* ----------- Motion ----------- */
+  --ease-out:    cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in:     cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-stand:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-normal:  180ms;
+  --dur-slow:    280ms;
+
+  /* ----------- Layout ----------- */
+  --content-max:    72ch;
+  --tool-max:       1280px;
+  --gutter:         var(--s-6);
+  --safe-padding:   var(--s-7);
+
+  /* z stack */
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sticky:  100;
+  --z-overlay: 1000;
+  --z-modal:   1100;
+  --z-toast:   1200;
+}
+
+/* ===============================================================
+   3. LIGHT MODE — provided for parity; not the default.
+      Activate explicitly with <html data-theme="light">.
+   =============================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg:          var(--plt-paper-100);
+  --bg-sunken:   var(--plt-paper-200);
+  --bg-raised:   var(--plt-paper-50);
+  --bg-card:     var(--plt-paper-50);
+  --bg-inset:    var(--plt-paper-100);
+  --bg-hover:    var(--plt-paper-200);
+  --bg-modal:    var(--plt-paper-50);
+  --bg-overlay:  rgba(15, 18, 22, 0.55);
+  --bg-mark:     #ebe5d4;
+
+  --fg:           #1f2328;
+  --fg-strong:    #0d1117;
+  --fg-2:         #4a5159;
+  --fg-muted:     #59636e;
+  --fg-placeholder: #8c959f;
+  --fg-ghost:     #afb8c1;
+  --fg-on-accent: #ffffff;
+  --fg-on-copper: #ffffff;
+
+  --rule:        var(--plt-paper-300);
+  --rule-soft:   var(--plt-paper-200);
+  --rule-strong: var(--plt-paper-400);
+
+  --link:        #0969da;
+  --link-hover:  #0550ae;
+
+  --ready:        #c25a1e;
+  --ready-bg:     #fff1e5;
+  --ready-border: #ffd6b3;
+
+  --success-bg:    #dafbe1;
+  --success-border:#b4f1c3;
+  --success:       #1a7f37;
+
+  --warn-bg:    #fff8c5;
+  --warn-border:#eac54f;
+  --warn:       #9a6700;
+
+  --error-bg:    #ffebe9;
+  --error-border:#ffc1ba;
+  --error:       #cf222e;
+
+  --selection-bg: rgba(31, 111, 235, 0.20);
+  --selection-fg: #0d1117;
+
+  --shadow-1: 0 1px 0 rgba(31, 35, 40, 0.04);
+  --shadow-2: 0 1px 0 rgba(31, 35, 40, 0.04),
+              0 4px 12px -2px rgba(31, 35, 40, 0.08);
+  --shadow-3: 0 2px 0 rgba(31, 35, 40, 0.04),
+              0 12px 28px -6px rgba(31, 35, 40, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.30);
+}
+
+/* ===============================================================
+   4. RESET — just enough.
+   =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+  font-feature-settings: 'cv11', 'ss01', 'kern';   /* Inter niceties */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--selection-bg); color: var(--selection-fg); }
+
+/* ===============================================================
+   5. SEMANTIC TYPE — element-level defaults.
+   =============================================================== */
+.t-display, .display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+}
+
+/* Title with the selection-highlight word — the signature pattern.
+   Mark up like:  <h1 class="t-tool-title">QR <mark>Builder</mark> —
+                  <span class="t-tool-sub">QR Code Generator</span></h1>   */
+.t-tool-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.t-tool-title mark {
+  background: var(--bg-mark);
+  color: var(--fg-strong);
+  padding: 0 0.08em;
+  border-radius: 4px;
+  margin: 0 0.02em;
+}
+.t-tool-sub {
+  font-weight: var(--fw-medium);
+  color: var(--fg-muted);
+  margin-left: 0.3em;
+}
+
+h1, .t-h1 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0 0 var(--s-5) 0;
+}
+h2, .t-h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-normal);
+  color: var(--fg-strong);
+  margin: var(--s-7) 0 var(--s-3) 0;
+}
+h3, .t-h3 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+h4, .t-h4 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-5) 0 var(--s-2) 0;
+}
+
+.t-eyebrow {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-eyebrow);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--fg-muted);
+}
+
+p, .t-body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
+  color: var(--fg);
+  margin: 0 0 var(--s-4) 0;
+  max-width: var(--content-max);
+}
+.t-small, small  { font-size: var(--fs-small); line-height: var(--lh-normal); color: var(--fg-2); }
+.t-micro         { font-family: var(--font-body); font-size: var(--fs-micro); color: var(--fg-muted); }
+.t-mono          { font-family: var(--font-mono); }
+.t-muted         { color: var(--fg-muted); }
+
+code, .t-code, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-inset);
+  padding: 0.08em 0.36em;
+  border: var(--bw-1) solid var(--rule-soft);
+  border-radius: var(--r-1);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: var(--fw-medium);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  border: var(--bw-1) solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  padding: 0.12em 0.48em;
+  display: inline-block;
+}
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: var(--lh-normal);
+  background: var(--bg-inset);
+  border: var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  overflow-x: auto;
+  color: var(--fg);
+}
+pre code { background: none; border: 0; padding: 0; }
+
+a, .t-link {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+a:hover { color: var(--link-hover); border-bottom-color: currentColor; }
+
+hr {
+  border: 0;
+  border-top: var(--border-soft);
+  margin: var(--s-6) 0;
+}
+
+/* Tool tagline that sits under the title (e.g.
+   "Paste text or a URL, and get a clean QR code. Press ⌘+Enter to render.") */
+.t-tagline {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  margin: var(--s-2) 0 var(--s-5) 0;
+  line-height: var(--lh-normal);
+}
+.t-tagline kbd { vertical-align: baseline; }
+
+/* About-footer paragraph. Bold-prefix the tool name. */
+.t-about {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--ready);
+  line-height: var(--lh-normal);
+}
+.t-about strong { color: var(--ready); font-weight: var(--fw-bold); }
+
+/* ===============================================================
+   6. LOCAL @font-face FALLBACK — see /fonts/README.md.
+   =============================================================== */
+/*
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterVariable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterTight-Variable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display: swap; }
+*/
+:root { --fg-muted: var(--fg-2); --control-height: 2.75rem; }
+body { font-size: var(--fs-body-lg); }
+main { max-width: var(--tool-max); margin: auto; padding: var(--s-7); }
+nav { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); margin-bottom: var(--s-7); flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: var(--s-2); color: var(--fg-2); font-size: var(--fs-small); }
+.brand svg { width: var(--s-7); height: var(--s-7); }
+.brand .bg { fill: var(--bg); }.brand .mark { fill: var(--bg-mark); }.brand .ink,.brand .dot { fill: var(--fg); }
+.brand text { font-family: var(--font-display); font-weight: var(--fw-black); }
+.tt-title { font-family: var(--font-display); font-size: clamp(2rem,5vw,var(--fs-display)); font-weight: var(--fw-black); letter-spacing: var(--tracking-tight); margin-bottom: var(--s-3); }
+mark { color: var(--fg); background: var(--bg-mark); border-radius: var(--r-1); padding: 0 .12em; }
+.lede { font-size: var(--fs-h3); color: var(--fg-2); max-width: 65ch; }
+.tt-banner { border: var(--bw-1) solid var(--ready-border); border-radius: var(--r-3); padding: var(--s-4) var(--s-5); background: var(--ready-bg); color: var(--ready); margin: var(--s-5) 0; }
+.tt-banner p { color: inherit; margin: 0; }
+.tt-banner[data-kind="pass"] { border-color: var(--success-border); background: var(--success-bg); color: var(--success); }
+.tt-banner[data-kind="fail"] { border-color: var(--error-border); background: var(--error-bg); color: var(--error); }
+.tt-banner[data-kind="unknown"] { border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn); }
+.grid { display: grid; grid-template-columns: minmax(18rem,.8fr) minmax(0,1.5fr); gap: var(--s-5); align-items: start; }
+.tt-panel { background: var(--bg-card); border: var(--border); border-radius: var(--r-3); min-width: 0; margin-bottom: var(--s-5); }
+.tt-panel-head { padding: var(--s-4) var(--s-5); border-bottom: var(--border); display: flex; justify-content: space-between; gap: var(--s-3); align-items: baseline; }
+.tt-panel-head h2 { margin: 0; font-size: var(--fs-h3); }.meta { font-size: var(--fs-small); color: var(--fg-2); }
+.tt-panel-body { padding: var(--s-5); }
+label { display: block; font-weight: var(--fw-semibold); font-size: var(--fs-body); margin-bottom: var(--s-2); }
+select,input[type="date"] { width: 100%; min-height: var(--control-height); font: inherit; color: var(--fg); background: var(--bg-inset); border: var(--border-strong); border-radius: var(--r-2); padding: var(--s-2) var(--s-3); }
+.field { margin-bottom: var(--s-4); }.field:last-child { margin-bottom: 0; }
+.help { display: block; margin-top: var(--s-2); color: var(--fg-2); font-size: var(--fs-small); line-height: var(--lh-normal); }
+fieldset { border: 0; padding: 0; margin: var(--s-5) 0 0; }legend { font-weight: var(--fw-semibold); margin-bottom: var(--s-3); }
+.check { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-2) 0; cursor: pointer; font-weight: var(--fw-regular); }
+.check input { width: 1.2rem; height: 1.2rem; flex-shrink: 0; margin: .1rem 0 0; accent-color: var(--accent); }
+button { border: var(--bw-1) solid var(--copper); border-radius: var(--r-2); background: transparent; color: var(--copper); padding: var(--s-2) var(--s-4); min-height: var(--control-height); font: inherit; font-weight: var(--fw-semibold); cursor: pointer; }
+button:hover { background: var(--copper-tint); }button:active { transform: translateY(var(--bw-1)); }button.primary { background: var(--accent); border-color: var(--accent); color: var(--fg-on-accent); }button.primary:hover { background: var(--accent-hover); }
+:focus-visible { outline: var(--bw-2) solid var(--link); outline-offset: var(--s-1); box-shadow: var(--shadow-focus); }
+button:disabled,select:disabled { opacity: .55; cursor: not-allowed; }
+.button-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
+.chain { display: grid; grid-template-columns: 1fr; gap: 0; }
+.cert { width: 100%; text-align: left; padding: var(--s-4); color: var(--fg); border: var(--border-strong); border-radius: var(--r-3); background: var(--bg-inset); }
+.cert:hover { background: var(--bg-hover); }.cert[aria-pressed="true"] { border-color: var(--link); background: var(--accent-tint); }.cert[data-affected="true"] { box-shadow: inset var(--s-1) 0 var(--warn); }
+.cert-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); }.cert-role { font-size: var(--fs-small); color: var(--fg-2); }.cert-name { font-size: var(--fs-h3); display: block; margin: var(--s-1) 0 var(--s-2); }
+.key-value { font-family: var(--font-mono); font-size: var(--fs-small); font-weight: var(--fw-medium); }.cert-caption { color: var(--fg-2); display: block; margin-top: var(--s-2); font-size: var(--fs-small); font-weight: var(--fw-regular); }
+.badge { font: var(--fw-semibold) var(--fs-micro) var(--font-body); color: var(--warn); white-space: normal; }
+.connector { display: flex; align-items: center; justify-content: center; gap: var(--s-3); padding: var(--s-2); color: var(--fg-2); font-size: var(--fs-small); }.connector .arrow { font-size: var(--fs-h2); color: var(--copper); }
+.inspector { margin-top: var(--s-5); padding: var(--s-4); border: var(--border); border-radius: var(--r-2); background: var(--bg-inset); }.inspector h3 { margin-top: 0; }.inspector p:last-child { margin-bottom: 0; }
+.status-list { list-style: none; margin: 0; padding: 0; }.status-list li { padding: var(--s-3) 0; border-bottom: var(--border-soft); display: grid; grid-template-columns: 6.5rem minmax(0,1fr); gap: var(--s-3); }.status-list li:last-child { border-bottom: 0; }
+.state { font-size: var(--fs-small); font-weight: var(--fw-semibold); }.state.pass { color: var(--success); }.state.fail { color: var(--error); }.state.unknown,.state.pending { color: var(--warn); }.state.neutral { color: var(--fg-2); }.status-detail { display: block; color: var(--fg-2); font-size: var(--fs-small); margin-top: var(--s-1); }
+.signing { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--s-3); }.step { padding: var(--s-4); border: var(--border); border-radius: var(--r-2); background: var(--bg-inset); }.step[aria-current="step"] { border-color: var(--link); background: var(--accent-tint); }.step h3 { margin: var(--s-2) 0; font-size: var(--fs-h3); }.step p { font-size: var(--fs-small); margin-bottom: 0; }.step-number { color: var(--copper); font-family: var(--font-mono); }
+.sign-output { margin-top: var(--s-4); padding: var(--s-4); border: var(--border); border-radius: var(--r-2); }.sign-output strong { display: block; margin-bottom: var(--s-2); }.sign-output p { margin-bottom: 0; }.sign-output[data-valid="false"] { border-color: var(--error); }
+.split-note { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-5); }.split-note h3 { margin-top: 0; }.source-list { padding-left: var(--s-5); }.source-list li { margin-bottom: var(--s-3); }
+.tt-about { background: var(--ready-bg); border: var(--bw-1) solid var(--ready-border); border-radius: var(--r-3); padding: var(--s-5); color: var(--ready); }.tt-about p { color: inherit; margin-bottom: 0; }
+.nowrap { white-space: nowrap; }.sr-only { position: absolute; width: var(--bw-1); height: var(--bw-1); padding: 0; margin: calc(-1 * var(--bw-1)); overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media(max-width: 52rem) { .grid { grid-template-columns: 1fr; } main { padding: var(--s-5); } .signing { grid-template-columns: 1fr; } }
+@media(max-width: 30rem) { main { padding: var(--s-3); }.tt-panel-body,.tt-panel-head { padding: var(--s-4); }.split-note { grid-template-columns: 1fr; }.status-list li { grid-template-columns: 1fr; gap: var(--s-1); } .tt-panel-head { align-items: flex-start; flex-direction: column; }.cert-top { align-items: flex-start; flex-direction: column; } }
+@media(prefers-reduced-motion: reduce) { *,*::before,*::after { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Workshop navigation"><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">← Read the cryptography article</a><span class="brand"><svg aria-hidden="true" viewBox="0 0 96 96"><rect class="bg" width="96" height="96" rx="10"/><rect class="mark" x="14" y="22" width="68" height="50" rx="6"/><text class="ink" x="48" y="62" text-anchor="middle" font-size="40" letter-spacing="-.04em">tt</text><circle class="dot" cx="72" cy="60" r="4"/></svg>Ted’s Tools · Local learning lab</span></nav>
+<header><p class="t-eyebrow">Identity and signatures</p><h1 class="tt-title">Certificate <mark>Chain</mark></h1><p class="lede">Follow the signatures from a website to a trusted issuer. Change one link and see what the browser must check.</p></header>
+<div class="tt-banner"><p><strong>Illustrative model.</strong> All examples are fictional. No real certificates are downloaded, parsed or validated.</p></div>
+<noscript><div class="tt-banner">Enable JavaScript to change the examples. The explanations and source links remain readable.</div></noscript>
+<div class="grid">
+<section class="tt-panel" aria-labelledby="controls-title"><div class="tt-panel-head"><h2 id="controls-title">Your scenario</h2><span class="meta">Changes apply immediately.</span></div><div class="tt-panel-body">
+<div class="field"><label for="preset">Start with an example</label><select id="preset"><option value="issuer">P-384 website, P-256 intermediate</option><option value="leaf">P-256 website, P-384 authorities</option><option value="root">P-256 root, RSA intermediate</option><option value="replacement">Replacement chain</option><option value="missing">Incomplete chain</option><option value="private">Private trust store</option><option value="expired">Expired website certificate</option></select></div>
+<div class="field"><label for="scope">Trust environment</label><select id="scope"><option value="public">Default public Chrome trust</option><option value="private">Managed or private trust store</option></select><span class="help">The announcement alone does not decide managed or private-store behavior.</span></div>
+<div class="field"><label for="date">Illustrated check date</label><input id="date" type="date" value="2027-03-15" min="2026-01-01" max="2030-12-31"><span class="help">Date-only example. No installed Chrome version is inspected.</span></div>
+<div class="field"><label for="root-key">Root’s public key</label><select id="root-key"><option>P-384</option><option>P-256</option><option>RSA-3072</option></select></div>
+<div class="field"><label for="issuer-key">Intermediate’s public key</label><select id="issuer-key"><option>P-256</option><option>P-384</option><option>RSA-3072</option></select></div>
+<div class="field"><label for="leaf-key">Website’s public key</label><select id="leaf-key"><option>P-384</option><option>P-256</option><option>RSA-3072</option></select><span class="help">A certificate’s subject key and its issuer’s signing key have different jobs.</span></div>
+<fieldset><legend>Basic validation conditions</legend>
+<label class="check"><input id="complete" type="checkbox" checked><span>Complete issuer path is available.</span></label>
+<label class="check"><input id="trusted" type="checkbox" checked><span>Root is explicitly trusted by this client.</span></label>
+<label class="check"><input id="hostname" type="checkbox" checked><span>Requested hostname matches <code>shop.example</code>.</span></label>
+<label class="check"><input id="time" type="checkbox" checked><span>Certificate dates are valid at the check time.</span></label>
+<label class="check"><input id="ca" type="checkbox" checked><span>Issuers have certificate-signing authority.</span></label>
+</fieldset><div class="button-row"><button id="reset">Reset example</button></div>
+</div></section>
+<div>
+<section class="tt-panel" aria-labelledby="chain-title"><div class="tt-panel-head"><h2 id="chain-title">Who vouches for whom?</h2><span class="meta">Select a certificate to inspect it.</span></div><div class="tt-panel-body">
+<div class="chain" aria-label="Illustrative certificate chain, from root to website">
+<button class="cert" id="root-card" data-role="root" aria-pressed="false"><span class="cert-top"><span class="cert-role">01 · Root authority</span><span id="root-badge" class="badge"></span></span><strong class="cert-name">Example Root</strong><span class="key-value" id="root-value"></span><span class="cert-caption">Trust starts with the client’s approved trust anchor.</span></button>
+<div class="connector"><span class="arrow" aria-hidden="true">↓</span><span id="root-signs">Root signs the intermediate’s certificate.</span></div>
+<button class="cert" id="issuer-card" data-role="issuer" aria-pressed="true"><span class="cert-top"><span class="cert-role">02 · Intermediate authority</span><span id="issuer-badge" class="badge"></span></span><strong class="cert-name" id="issuer-name">Example Issuing CA</strong><span class="key-value" id="issuer-value"></span><span class="cert-caption" id="issuer-caption">Uses its private key to sign the website’s certificate.</span></button>
+<div class="connector"><span class="arrow" aria-hidden="true">↓</span><span id="issuer-signs">Intermediate signs the website’s certificate.</span></div>
+<button class="cert" id="leaf-card" data-role="leaf" aria-pressed="false"><span class="cert-top"><span class="cert-role">03 · Website / leaf</span><span class="badge" id="leaf-badge"></span></span><strong class="cert-name">shop.example</strong><span class="key-value" id="leaf-value"></span><span class="cert-caption">The website proves possession of the matching private key during TLS.</span></button>
+</div>
+<div class="inspector" id="inspector" aria-labelledby="inspector-title"><h3 id="inspector-title"></h3><div id="inspector-body"></div></div>
+</div></section>
+<section class="tt-panel" aria-labelledby="checks-title"><div class="tt-panel-head"><h2 id="checks-title">What the checks say</h2><span class="meta">Separate checks, separate reasons.</span></div><div class="tt-panel-body">
+<div id="verdict" class="tt-banner" role="status" aria-live="polite" aria-atomic="true"><p></p></div>
+<ul id="checks" class="status-list"></ul>
+<p class="help">Passing these sample checks is not a security verdict. Real validation also considers constraints, purpose, revocation, transparency, path building and client policy.</p>
+</div></section>
+</div></div>
+<section class="tt-panel" aria-labelledby="sign-title"><div class="tt-panel-head"><h2 id="sign-title">What a signature does</h2><span class="meta">Illustrated issuance and verification.</span></div><div class="tt-panel-body">
+<p>The issuer signs certificate fields, including the hostname and website’s public key. Its private key stays with the issuer.</p>
+<div class="signing" aria-label="Certificate signing walkthrough">
+<div class="step" id="step-0" aria-current="step"><span class="step-number">01 / BODY</span><h3>Describe the subject</h3><p id="body-step"></p></div>
+<div class="step" id="step-1"><span class="step-number">02 / SIGN</span><h3>Issuer signs the body</h3><p id="sign-step"></p></div>
+<div class="step" id="step-2"><span class="step-number">03 / VERIFY</span><h3>Client checks the signature</h3><p id="verify-step"></p></div>
+</div>
+<div class="sign-output" id="sign-output" role="status" aria-live="polite" aria-atomic="true"><strong id="sign-output-title"></strong><p id="sign-output-text"></p></div>
+<div class="button-row"><button id="previous-step" disabled>Previous step</button><button id="next-step" class="primary">Next step</button><button id="tamper">Alter the signed hostname</button></div>
+<p class="help">These steps illustrate a signature; they do not generate keys or run cryptographic verification.</p>
+</div></section>
+<section class="tt-panel" aria-labelledby="scope-title"><div class="tt-panel-head"><h2 id="scope-title">Read the rule at the right layer</h2><span class="meta">Source checked Dec. 6, 2026.</span></div><div class="tt-panel-body">
+<div class="split-note"><div><h3>Authority keys</h3><p>Google’s Dec. 3 announcement says Chrome intends to stop trusting ECDSA P-256 CA keys from March 15, 2027. A root or intermediate can bring that key type into a chain.</p><p>A P-384 website key does not remove a P-256 issuer. A replacement needs an acceptable issuer path.</p></div><div><h3>Website keys and key agreement</h3><p>Google also encourages website operators to move their own P-256 keys and adopt hybrid ML-KEM key agreement. Those are separate changes.</p><p>Changing one key does not establish post-quantum protection for the whole connection. Private-store policy and other clients require separate review.</p></div></div>
+<h3>Primary references</h3><ul class="source-list"><li><a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" target="_blank" rel="noopener noreferrer">Google Chrome Security Team: Keeping HTTPS Connections Safe in Chrome</a> — announced plan, Dec. 3, 2026. Recheck implementation and scope before making an operational decision.</li><li><a href="https://www.rfc-editor.org/rfc/rfc5280.html#section-6" target="_blank" rel="noopener noreferrer">RFC 5280, section 6: Certification Path Validation</a> — trust anchors, path constraints and certificate validation.</li><li><a href="https://www.rfc-editor.org/rfc/rfc8446.html#section-4.4.3" target="_blank" rel="noopener noreferrer">RFC 8446, section 4.4.3: Certificate Verify</a> — proving possession of a certificate’s private key in TLS 1.3.</li></ul>
+</div></section>
+<footer class="tt-about"><p><strong>About Certificate Chain.</strong> Explore fictional certificates without uploading data. The model checks the selected example in your browser. This is a learning model, not a certificate scanner or compatibility guarantee.</p></footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const keys = ['root-key','issuer-key','leaf-key'];
+const checks = ['complete','trusted','hostname','time','ca'];
+let selected = 'issuer', step = 0, tampered = false;
+const presets = {
+  issuer: {root:'P-384',issuer:'P-256',leaf:'P-384'},
+  leaf: {root:'P-384',issuer:'P-384',leaf:'P-256'},
+  root: {root:'P-256',issuer:'RSA-3072',leaf:'P-384'},
+  replacement: {root:'P-384',issuer:'P-384',leaf:'P-384'},
+  missing: {root:'P-384',issuer:'P-384',leaf:'P-384',complete:false},
+  private: {root:'P-256',issuer:'P-256',leaf:'P-384',scope:'private'},
+  expired: {root:'P-384',issuer:'P-384',leaf:'P-384',time:false}
+};
+function state() { return {root:$('root-key').value,issuer:$('issuer-key').value,leaf:$('leaf-key').value,date:$('date').value,scope:$('scope').value,...Object.fromEntries(checks.map(id=>[id,$(id).checked])),tampered}; }
+function signature(key) { return key==='P-256'?'ECDSA with SHA-256':key==='P-384'?'ECDSA with SHA-384':'RSA PKCS#1 v1.5 with SHA-256'; }
+function keyLabel(key) { return key.startsWith('P-')?'ECDSA '+key:key; }
+function p(text) { const el=document.createElement('p');el.textContent=text;return el; }
+function loadPreset(name) {
+  const s=presets[name]||presets.issuer;
+  ['root','issuer','leaf'].forEach(id=>$(id+'-key').value=s[id]);
+  checks.forEach(id=>$(id).checked=s[id]!==false);
+  $('scope').value=s.scope||'public';$('date').value='2027-03-15';
+  tampered=false;step=0;selected='issuer';render();
+}
+function policy(s) {
+  if(s.scope==='private')return {kind:'unknown',label:'Out of scope',title:'Private-store policy needs separate review.',detail:'This announcement does not establish the result for your managed or private trust store.'};
+  if(!s.complete)return {kind:'unknown',label:'Unknown',title:'The issuer path is incomplete.',detail:'Do not infer compatibility from the website key. The missing intermediate or an alternate path could change the result.'};
+  if(!s.date)return {kind:'unknown',label:'Unknown',title:'Choose a check date.',detail:'The illustrated timing of the announced rule is unknown without a date.'};
+  const hit=s.root==='P-256'||s.issuer==='P-256',active=s.date>='2027-03-15';
+  if(hit&&active)return {kind:'fail',label:'Targeted',title:'The announced CA-key rule targets this chain.',detail:'At least one illustrated authority uses P-256. The website’s own key does not change that.'};
+  if(hit)return {kind:'pending',label:'Upcoming',title:'This chain is targeted at the announced cutoff.',detail:'The illustrated date is before March 15, 2027. An unexpired certificate can still reach a policy cutoff.'};
+  return {kind:'pass',label:'Not targeted',title:'No illustrated CA key is P-256.',detail:s.leaf==='P-256'?'The leaf’s P-256 key alone is not the announced CA-key condition. Google separately encourages moving website keys.':'This specific CA-key condition does not apply to the illustrated path. This is not full Chrome validation.'};
+}
+function addCheck(kind,label,title,detail) {
+  const li=document.createElement('li'),badge=document.createElement('span'),body=document.createElement('div'),heading=document.createElement('strong'),desc=document.createElement('span');
+  badge.className='state '+kind;badge.textContent=label;heading.textContent=title;desc.className='status-detail';desc.textContent=detail;body.append(heading,desc);li.append(badge,body);$('checks').append(li);
+}
+function render() {
+  const s=state(), rule=policy(s);
+  $('issuer-key').disabled=!s.complete;
+  ['root','issuer','leaf'].forEach(role=>{
+    $(role+'-card').setAttribute('aria-pressed',String(selected===role));
+    $(role+'-value').textContent='Subject public key: '+(role==='issuer'&&!s.complete?'unknown':keyLabel(s[role]));
+    const affected=role!=='leaf'&&s[role]==='P-256'&&(role!=='issuer'||s.complete);
+    $(role+'-card').dataset.affected=String(affected);
+    $(role+'-badge').textContent=affected?'P-256 CA key':role==='leaf'&&s.leaf==='P-256'?'Leaf key, not CA key':'';
+  });
+  $('issuer-name').textContent=s.complete?'Example Issuing CA':'Issuer path incomplete';
+  $('issuer-caption').textContent=s.complete?'Uses its private key to sign the website’s certificate.':'The missing issuer’s key and authority have not been inspected.';
+  $('root-signs').textContent=s.complete?'Root signs the intermediate: '+signature(s.root)+'.':'Missing link: the full path to this root is unknown.';
+  $('issuer-signs').textContent=s.complete?'Intermediate signs the website: '+signature(s.issuer)+'.':'Website issuer key and signature verification are unknown.';
+  const titles={root:'Root: trust is a client decision.',issuer:'Intermediate: its own key signs the next certificate.',leaf:'Leaf: the website’s public identity and key.'};
+  $('inspector-title').textContent=titles[selected];$('inspector-body').replaceChildren();
+  const texts=selected==='root'?[
+    'Example Root carries a '+keyLabel(s.root)+' public key. A client must already trust this anchor; a self-signature cannot make an unknown root trustworthy.',
+    'The root’s private key signs the intermediate certificate. The intermediate’s public key can use a different algorithm or curve.'
+  ]:selected==='issuer'?s.complete?[
+    'Example Issuing CA carries a '+keyLabel(s.issuer)+' public key. Its certificate is signed by the root using '+signature(s.root)+'.',
+    'Its own '+keyLabel(s.issuer)+' private key signs the website certificate. That makes the intermediate’s key relevant even when the website uses another curve.',
+    'A signature-algorithm label such as ECDSA with SHA-256 does not by itself identify the issuer’s curve. Inspect the issuer public key and full path.'
+  ]:['The example is missing an issuer. The website key remains visible, but the issuer’s key and the complete path are unknown.','A real client may construct another path or fetch an intermediate. This local model does neither.']: [
+    'The certificate binds shop.example to a '+keyLabel(s.leaf)+' public key. The website uses the corresponding private key to prove possession during the TLS handshake.',
+    s.complete?'The issuer signs this certificate using '+signature(s.issuer)+', with its own '+keyLabel(s.issuer)+' key. The issuer does not sign with the website’s private key.':'The website’s public key does not reveal the missing issuer’s key.',
+    'Certificate authentication and TLS key agreement are different jobs. Changing a certificate key does not automatically change the key agreement used for traffic.'
+  ];
+  texts.forEach(t=>$('inspector-body').append(p(t)));
+  $('checks').replaceChildren();
+  addCheck(s.complete?'pass':'unknown',s.complete?'Available':'Unknown','Issuer path',s.complete?'The fictional path includes a root, intermediate and leaf.':'Missing issuer information prevents a complete result.');
+  addCheck(s.trusted?'pass':'fail',s.trusted?'Trusted':'Fails','Trust anchor',s.trusted?'The selected client explicitly trusts Example Root.':'A self-signed root is not trusted just because it can verify its own signature.');
+  addCheck(s.hostname?'pass':'fail',s.hostname?'Matches':'Fails','Hostname',s.hostname?'The request is for shop.example, matching this leaf.':'The request is for billing.example; the certificate only names shop.example.');
+  addCheck(!s.date?'unknown':s.time?'pass':'fail',!s.date?'Unknown':s.time?'Valid':'Fails','Validity period',!s.date?'Choose a check date.':s.time?'You marked all certificate dates valid at the chosen time.':'At least one certificate is expired or not yet valid, regardless of key strength.');
+  addCheck(s.ca?'pass':'fail',s.ca?'Allowed':'Fails','Issuer authority',s.ca?'The example assumes the required CA and signing permissions.':'A certificate without signing authority cannot become an issuer merely by signing another certificate.');
+  addCheck(!s.complete?'unknown':s.tampered?'fail':'pass',!s.complete?'Unknown':s.tampered?'Fails':'Unchanged','Certificate signatures',!s.complete?'The missing issuer prevents checking the complete chain.':s.tampered?'A signed hostname changed without a new issuer signature. Verification would fail.':'The example assumes valid signatures over unmodified certificate fields.');
+  addCheck(rule.kind,rule.label,'Announced Chrome CA-key rule',rule.detail);
+  const failure=!s.trusted||!s.hostname||!s.time||!s.ca||s.tampered;
+  let kind,title;
+  if(!s.complete||!s.date){kind='unknown';title='Unknown: complete the path and check date before assessing this example.';}
+  else if(failure){kind='fail';title='This example has a basic validation failure. Inspect the checks below.';}
+  else if(s.scope==='private'){kind='unknown';title='The basic example checks pass. Private-store policy remains unknown.';}
+  else if(rule.kind==='fail'){kind='fail';title='This example meets the announced P-256 CA-key blocking condition.';}
+  else if(rule.kind==='pending'){kind='unknown';title='The basic example checks pass; the announced cutoff still needs a replacement path.';}
+  else{kind='pass';title='The illustrated checks pass. This does not certify a real connection.';}
+  $('verdict').dataset.kind=kind;$('verdict').firstElementChild.textContent=title;
+  renderSigning(s);
+}
+function renderSigning(s) {
+  $('body-step').textContent='Certificate body: hostname '+(tampered?'billing.example':'shop.example')+'; subject public key '+keyLabel(s.leaf)+'.';
+  $('sign-step').textContent=s.complete?'Example Issuing CA signs the original body with its '+keyLabel(s.issuer)+' private key. The private key is not sent.':'The issuing key is unknown while the chain is incomplete.';
+  $('verify-step').textContent=s.complete?'The client checks the certificate body and signature with the issuer’s '+keyLabel(s.issuer)+' public key.':'The client needs the missing issuer before it can verify this path.';
+  for(let i=0;i<3;i++){if(i===step)$('step-'+i).setAttribute('aria-current','step');else $('step-'+i).removeAttribute('aria-current');}
+  const labels=['The certificate describes the website.','The issuer attaches a digital signature.','The client verifies what was signed.'];
+  const notes=[
+    'The certificate contains public information. A certificate is not a bag of private keys, and a signature does not hide its contents.',
+    s.complete?'The issuer’s key creates the signature. The website’s public key sits inside the signed body; it is not the issuer’s signing key.':'Restore the issuer path to identify the signing key. A visible website key alone is insufficient.',
+    !s.complete?'Unknown: the missing issuer prevents this model from checking the signature.':tampered?'Failure: billing.example differs from the signed shop.example body. Restoring the original body restores this illustrative signature check.':'The body is unchanged in this illustration. A real client must also validate the path, hostname, validity and applicable policy.'
+  ];
+  $('sign-output-title').textContent=labels[step];$('sign-output-text').textContent=notes[step];$('sign-output').dataset.valid=String(!tampered);
+  $('previous-step').disabled=step===0;$('next-step').textContent=step===2?'Restart steps':'Next step';$('tamper').textContent=tampered?'Restore signed hostname':'Alter the signed hostname';
+}
+$('preset').addEventListener('change',e=>loadPreset(e.target.value));
+$('reset').addEventListener('click',()=>loadPreset($('preset').value));
+[...keys,...checks,'scope','date'].forEach(id=>$(id).addEventListener('change',render));
+document.querySelectorAll('[data-role]').forEach(el=>el.addEventListener('click',()=>{selected=el.dataset.role;render();}));
+$('previous-step').addEventListener('click',()=>{step=Math.max(0,step-1);renderSigning(state());});
+$('next-step').addEventListener('click',()=>{step=(step+1)%3;renderSigning(state());});
+$('tamper').addEventListener('click',()=>{tampered=!tampered;step=2;render();});
+loadPreset('issuer');
+</script>
+</body>
+</html>

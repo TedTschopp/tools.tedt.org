@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Try real firmware signature checks, then explore simulated boot policy and hardware migration decisions.">
+<title>Firmware Trust — Cryptography Workshop</title>
+<style>
+/* ============================================================
+   Ted's Tools — colors_and_type.css
+   The canonical token file. Import this in any artifact:
+       Use the embedded stylesheet tokens below.
+   Use the CSS vars below — never hardcode hex or px.
+
+   Primary mode: DARK. Light mode is provided but Ted's Tools
+   ship dark-first because the audience is developers in a
+   terminal-adjacent context.
+   ============================================================ */
+
+/* ---- Webfonts -------------------------------------------------
+   Inter Tight (display), Inter (body), JetBrains Mono (code/UI).
+   Loaded from Google Fonts CDN; offline notes in /fonts/README.md.
+   ----------------------------------------------------------- */
+/* Offline edition: canonical system font fallbacks; no external requests. */
+
+/* ===============================================================
+   1. PALETTE — raw colors. Reference these only from the semantic
+      layer below.
+   =============================================================== */
+:root {
+  /* Dark-mode surfaces — a hair warmer than GitHub's #0d1117. */
+  --plt-bg-900:    #0c0f14;   /* page background, deepest */
+  --plt-bg-800:    #11151b;   /* sunken / textarea */
+  --plt-bg-700:    #161b22;   /* default panel surface */
+  --plt-bg-600:    #1c222b;   /* panel hover / raised */
+  --plt-bg-500:    #232a35;   /* even higher elevation, modal */
+  --plt-bg-mark:   #2c333a;   /* title-highlight box (the brand move) */
+
+  --plt-line-700:  #21262d;   /* faint divider */
+  --plt-line-600:  #30363d;   /* default 1px panel border */
+  --plt-line-500:  #484f58;   /* heavy / focus rule */
+
+  --plt-fg-50:     #f4f6f8;   /* highest contrast text */
+  --plt-fg-100:    #e6edf3;   /* primary text */
+  --plt-fg-200:    #b1bac4;   /* secondary text */
+  --plt-fg-300:    #7d8590;   /* muted helper text */
+  --plt-fg-400:    #6e7681;   /* placeholder, disabled label */
+  --plt-fg-500:    #484f58;   /* lowest readable / icon ghost */
+
+  /* Light-mode surfaces — same hues, inverted lightness. */
+  --plt-paper-50:  #ffffff;
+  --plt-paper-100: #f6f8fa;   /* light page bg */
+  --plt-paper-200: #eaeef2;
+  --plt-paper-300: #d0d7de;
+  --plt-paper-400: #afb8c1;
+
+  /* Blue — primary action (Render, Analyze, Pick Script). */
+  --plt-blue-700:  #1158c7;
+  --plt-blue-600:  #1f6feb;   /* primary button bg */
+  --plt-blue-500:  #388bfd;   /* hover */
+  --plt-blue-300:  #79b8ff;
+  --plt-blue-100:  rgba(31, 111, 235, 0.15);
+
+  /* Copper — secondary action, status-ready bullet, About footer. */
+  --plt-copper-700: #c25a1e;
+  --plt-copper-600: #f0883e;   /* default copper accent */
+  --plt-copper-500: #ff9b51;   /* hover */
+  --plt-copper-100: rgba(240, 136, 62, 0.14);
+  --plt-copper-bg-deep: #2a1408;   /* status banner ground (dark) */
+  --plt-copper-bg-mid:  #391d09;
+  --plt-copper-border:  #5c2d10;
+
+  /* Status hues — moss/mustard/clay, dark-mode tuned. */
+  --plt-moss-600:    #3fb950;   /* success fg on banner */
+  --plt-moss-bg:     #0d2818;
+  --plt-moss-border: #1f5436;
+
+  --plt-mustard-600: #d29922;
+  --plt-mustard-bg:  #2c2410;
+  --plt-mustard-border: #614a1e;
+
+  --plt-clay-600:    #f85149;
+  --plt-clay-bg:     #2e1112;
+  --plt-clay-border: #67272a;
+}
+
+/* ===============================================================
+   2. SEMANTIC TOKENS — dark mode (default).
+   =============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surface */
+  --bg:           var(--plt-bg-900);
+  --bg-sunken:    var(--plt-bg-800);
+  --bg-raised:   var(--plt-bg-700);
+  --bg-card:     var(--plt-bg-700);
+  --bg-inset:    var(--plt-bg-800);
+  --bg-hover:    var(--plt-bg-600);
+  --bg-modal:    var(--plt-bg-500);
+  --bg-overlay:  rgba(0, 0, 0, 0.6);
+  --bg-mark:     var(--plt-bg-mark);     /* the title highlight box */
+
+  /* Foreground */
+  --fg:           var(--plt-fg-100);
+  --fg-strong:    var(--plt-fg-50);
+  --fg-2:         var(--plt-fg-200);
+  --fg-muted:     var(--plt-fg-300);
+  --fg-placeholder: var(--plt-fg-400);
+  --fg-ghost:     var(--plt-fg-500);
+  --fg-on-accent: #ffffff;   /* text on blue button */
+  --fg-on-copper: #1a0c04;   /* text on filled copper (rare) */
+
+  /* Lines */
+  --rule:        var(--plt-line-600);
+  --rule-soft:   var(--plt-line-700);
+  --rule-strong: var(--plt-line-500);
+
+  /* Action — blue is primary, copper is secondary. */
+  --accent:        var(--plt-blue-600);
+  --accent-hover:  var(--plt-blue-500);
+  --accent-active: var(--plt-blue-700);
+  --accent-tint:   var(--plt-blue-100);
+
+  --copper:        var(--plt-copper-600);
+  --copper-hover:  var(--plt-copper-500);
+  --copper-tint:   var(--plt-copper-100);
+
+  --link:          var(--plt-blue-300);
+  --link-hover:    var(--plt-blue-500);
+
+  /* Status colors */
+  --success:        var(--plt-moss-600);
+  --success-bg:     var(--plt-moss-bg);
+  --success-border: var(--plt-moss-border);
+
+  --warn:           var(--plt-mustard-600);
+  --warn-bg:        var(--plt-mustard-bg);
+  --warn-border:    var(--plt-mustard-border);
+
+  --error:          var(--plt-clay-600);
+  --error-bg:       var(--plt-clay-bg);
+  --error-border:   var(--plt-clay-border);
+
+  /* Status-ready uses copper (this is the Ted's Tools default
+     "Ready — …" banner across every tool). */
+  --ready:          var(--plt-copper-600);
+  --ready-bg:       var(--plt-copper-bg-deep);
+  --ready-border:   var(--plt-copper-border);
+
+  /* Selection */
+  --selection-bg: rgba(31, 111, 235, 0.35);
+  --selection-fg: var(--plt-fg-50);
+
+  /* ----------- Type families ----------- */
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'IBM Plex Mono', 'Menlo', monospace;
+
+  /* ----------- Type scale ----------- */
+  --fs-display:   42px;   /* tool title — "QR Builder" */
+  --fs-h1:        32px;
+  --fs-h2:        22px;
+  --fs-h3:        17px;   /* panel headers — "Options" */
+  --fs-h4:        14px;
+  --fs-body:      14px;   /* default UI text */
+  --fs-body-lg:   15px;   /* longer-form running text */
+  --fs-small:     13px;
+  --fs-micro:     12px;
+  --fs-eyebrow:   11px;
+
+  /* ----------- Line heights ----------- */
+  --lh-tight:     1.15;
+  --lh-snug:      1.3;
+  --lh-normal:    1.5;
+  --lh-loose:     1.65;
+
+  /* ----------- Letter spacing ----------- */
+  --tracking-tight:    -0.02em;   /* display + h1 */
+  --tracking-normal:   -0.01em;   /* h2/h3 */
+  --tracking-body:     0;
+  --tracking-wide:     0.04em;
+  --tracking-eyebrow:  0.08em;
+
+  /* ----------- Weights ----------- */
+  --fw-regular:   400;
+  --fw-medium:    500;
+  --fw-semibold:  600;
+  --fw-bold:      700;
+  --fw-black:     800;
+
+  /* ----------- Spacing scale (4-pt) ----------- */
+  --s-0:    0;
+  --s-1:    4px;
+  --s-2:    8px;
+  --s-3:    12px;
+  --s-4:    16px;
+  --s-5:    20px;
+  --s-6:    24px;
+  --s-7:    32px;
+  --s-8:    48px;
+  --s-9:    64px;
+
+  /* ----------- Radii — slightly softer than I previously set. ----------- */
+  --r-0:   0;
+  --r-1:   4px;      /* small chips, kbd */
+  --r-2:   6px;      /* buttons, inputs */
+  --r-3:   8px;      /* panels, cards (default) */
+  --r-4:   12px;     /* large surfaces / modal */
+  --r-pill: 999px;   /* segment / category pill */
+
+  /* ----------- Borders ----------- */
+  --bw-1:  1px;
+  --bw-2:  2px;
+  --border:        var(--bw-1) solid var(--rule);
+  --border-soft:   var(--bw-1) solid var(--rule-soft);
+  --border-strong: var(--bw-1) solid var(--rule-strong);
+
+  /* ----------- Shadows — soft and short for dark mode. ----------- */
+  --shadow-0:     none;
+  --shadow-1:     0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-2:     0 1px 0 rgba(0, 0, 0, 0.3),
+                  0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3:     0 2px 0 rgba(0, 0, 0, 0.3),
+                  0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.35);
+
+  /* ----------- Motion ----------- */
+  --ease-out:    cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in:     cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-stand:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-normal:  180ms;
+  --dur-slow:    280ms;
+
+  /* ----------- Layout ----------- */
+  --content-max:    72ch;
+  --tool-max:       1280px;
+  --gutter:         var(--s-6);
+  --safe-padding:   var(--s-7);
+
+  /* z stack */
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sticky:  100;
+  --z-overlay: 1000;
+  --z-modal:   1100;
+  --z-toast:   1200;
+}
+
+/* ===============================================================
+   3. LIGHT MODE — provided for parity; not the default.
+      Activate explicitly with <html data-theme="light">.
+   =============================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg:          var(--plt-paper-100);
+  --bg-sunken:   var(--plt-paper-200);
+  --bg-raised:   var(--plt-paper-50);
+  --bg-card:     var(--plt-paper-50);
+  --bg-inset:    var(--plt-paper-100);
+  --bg-hover:    var(--plt-paper-200);
+  --bg-modal:    var(--plt-paper-50);
+  --bg-overlay:  rgba(15, 18, 22, 0.55);
+  --bg-mark:     #ebe5d4;
+
+  --fg:           #1f2328;
+  --fg-strong:    #0d1117;
+  --fg-2:         #4a5159;
+  --fg-muted:     #59636e;
+  --fg-placeholder: #8c959f;
+  --fg-ghost:     #afb8c1;
+  --fg-on-accent: #ffffff;
+  --fg-on-copper: #ffffff;
+
+  --rule:        var(--plt-paper-300);
+  --rule-soft:   var(--plt-paper-200);
+  --rule-strong: var(--plt-paper-400);
+
+  --link:        #0969da;
+  --link-hover:  #0550ae;
+
+  --ready:        #c25a1e;
+  --ready-bg:     #fff1e5;
+  --ready-border: #ffd6b3;
+
+  --success-bg:    #dafbe1;
+  --success-border:#b4f1c3;
+  --success:       #1a7f37;
+
+  --warn-bg:    #fff8c5;
+  --warn-border:#eac54f;
+  --warn:       #9a6700;
+
+  --error-bg:    #ffebe9;
+  --error-border:#ffc1ba;
+  --error:       #cf222e;
+
+  --selection-bg: rgba(31, 111, 235, 0.20);
+  --selection-fg: #0d1117;
+
+  --shadow-1: 0 1px 0 rgba(31, 35, 40, 0.04);
+  --shadow-2: 0 1px 0 rgba(31, 35, 40, 0.04),
+              0 4px 12px -2px rgba(31, 35, 40, 0.08);
+  --shadow-3: 0 2px 0 rgba(31, 35, 40, 0.04),
+              0 12px 28px -6px rgba(31, 35, 40, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.30);
+}
+
+/* ===============================================================
+   4. RESET — just enough.
+   =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+  font-feature-settings: 'cv11', 'ss01', 'kern';   /* Inter niceties */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--selection-bg); color: var(--selection-fg); }
+
+/* ===============================================================
+   5. SEMANTIC TYPE — element-level defaults.
+   =============================================================== */
+.t-display, .display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+}
+
+/* Title with the selection-highlight word — the signature pattern.
+   Mark up like:  <h1 class="t-tool-title">QR <mark>Builder</mark> —
+                  <span class="t-tool-sub">QR Code Generator</span></h1>   */
+.t-tool-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.t-tool-title mark {
+  background: var(--bg-mark);
+  color: var(--fg-strong);
+  padding: 0 0.08em;
+  border-radius: 4px;
+  margin: 0 0.02em;
+}
+.t-tool-sub {
+  font-weight: var(--fw-medium);
+  color: var(--fg-muted);
+  margin-left: 0.3em;
+}
+
+h1, .t-h1 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0 0 var(--s-5) 0;
+}
+h2, .t-h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-normal);
+  color: var(--fg-strong);
+  margin: var(--s-7) 0 var(--s-3) 0;
+}
+h3, .t-h3 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+h4, .t-h4 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-5) 0 var(--s-2) 0;
+}
+
+.t-eyebrow {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-eyebrow);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--fg-muted);
+}
+
+p, .t-body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
+  color: var(--fg);
+  margin: 0 0 var(--s-4) 0;
+  max-width: var(--content-max);
+}
+.t-small, small  { font-size: var(--fs-small); line-height: var(--lh-normal); color: var(--fg-2); }
+.t-micro         { font-family: var(--font-body); font-size: var(--fs-micro); color: var(--fg-muted); }
+.t-mono          { font-family: var(--font-mono); }
+.t-muted         { color: var(--fg-muted); }
+
+code, .t-code, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-inset);
+  padding: 0.08em 0.36em;
+  border: var(--bw-1) solid var(--rule-soft);
+  border-radius: var(--r-1);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: var(--fw-medium);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  border: var(--bw-1) solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  padding: 0.12em 0.48em;
+  display: inline-block;
+}
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: var(--lh-normal);
+  background: var(--bg-inset);
+  border: var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  overflow-x: auto;
+  color: var(--fg);
+}
+pre code { background: none; border: 0; padding: 0; }
+
+a, .t-link {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+a:hover { color: var(--link-hover); border-bottom-color: currentColor; }
+
+hr {
+  border: 0;
+  border-top: var(--border-soft);
+  margin: var(--s-6) 0;
+}
+
+/* Tool tagline that sits under the title (e.g.
+   "Paste text or a URL, and get a clean QR code. Press ⌘+Enter to render.") */
+.t-tagline {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  margin: var(--s-2) 0 var(--s-5) 0;
+  line-height: var(--lh-normal);
+}
+.t-tagline kbd { vertical-align: baseline; }
+
+/* About-footer paragraph. Bold-prefix the tool name. */
+.t-about {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--ready);
+  line-height: var(--lh-normal);
+}
+.t-about strong { color: var(--ready); font-weight: var(--fw-bold); }
+
+/* ===============================================================
+   6. LOCAL @font-face FALLBACK — see /fonts/README.md.
+   =============================================================== */
+/*
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterVariable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterTight-Variable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display: swap; }
+*/
+
+:root { --fg-muted:var(--fg-2); }
+main { max-width:var(--tool-max); margin:auto; padding:var(--s-7); }
+nav { margin-bottom:var(--s-6); }
+.tt-title { font:var(--fw-black) var(--fs-display)/var(--lh-tight) var(--font-display); letter-spacing:var(--tracking-tight); }
+mark { color:var(--fg-strong); background:var(--bg-mark); padding:0 .1em; border-radius:var(--r-1); }
+.lede { font-size:var(--fs-body-lg); color:var(--fg-2); }
+.tt-banner { padding:var(--s-4); border:var(--bw-1) solid var(--ready-border); border-radius:var(--r-2); background:var(--ready-bg); color:var(--ready); margin-bottom:var(--s-6); }
+.tt-banner.success { color:var(--success); background:var(--success-bg); border-color:var(--success-border); }
+.tt-banner.error { color:var(--error); background:var(--error-bg); border-color:var(--error-border); }
+.tt-banner.warn { color:var(--warn); background:var(--warn-bg); border-color:var(--warn-border); }
+.tt-panel { border:var(--border); border-radius:var(--r-3); background:var(--bg-card); margin-bottom:var(--s-6); min-width:0; }
+.tt-panel-head { padding:var(--s-4) var(--s-5); border-bottom:var(--border); display:flex; justify-content:space-between; align-items:center; gap:var(--s-3); flex-wrap:wrap; }
+.tt-panel-head h2 { font-family:var(--font-body); font-size:var(--fs-h3); margin:0; }
+.tt-panel-body { padding:var(--s-5); }
+.tag { color:var(--copper); font-size:var(--fs-small); }
+.columns { display:grid; grid-template-columns:1fr 1fr; gap:var(--s-6); }
+.flow { display:grid; grid-template-columns:1fr auto 1fr auto 1fr; gap:var(--s-3); align-items:stretch; }
+.flow button { text-align:left; display:flex; flex-direction:column; gap:var(--s-2); background:var(--bg-inset); color:var(--fg); border:var(--border); padding:var(--s-4); }
+.flow button[aria-pressed="true"] { border-color:var(--copper); background:var(--copper-tint); }
+.flow .arrow { align-self:center; color:var(--fg-2); font-size:var(--fs-h2); }
+.flow small { color:var(--fg-2); }
+.detail { border-top:var(--border-soft); margin-top:var(--s-4); padding-top:var(--s-4); }
+.buttons { display:flex; flex-wrap:wrap; gap:var(--s-2); margin:var(--s-4) 0; }
+button,select,textarea { font:inherit; border-radius:var(--r-2); }
+button { min-height:2.8rem; padding:var(--s-3) var(--s-4); cursor:pointer; background:var(--bg-card); border:var(--bw-1) solid var(--copper); color:var(--copper); }
+button:hover { background:var(--copper-tint); }
+button.primary { background:var(--accent); border-color:var(--accent); color:var(--fg-on-accent); }
+button.primary:hover { background:var(--accent-hover); }
+button:disabled { opacity:.5; cursor:not-allowed; }
+:focus-visible { outline:var(--bw-2) solid var(--link); outline-offset:var(--s-1); box-shadow:var(--shadow-focus); }
+label { display:block; font-weight:var(--fw-semibold); margin-bottom:var(--s-2); }
+textarea { width:100%; min-height:15rem; padding:var(--s-3); resize:vertical; color:var(--fg); background:var(--bg-inset); border:var(--border); font-family:var(--font-mono); font-size:var(--fs-small); line-height:var(--lh-loose); }
+select { width:100%; min-height:2.8rem; padding:var(--s-3); color:var(--fg); background:var(--bg-inset); border:var(--border); margin-bottom:var(--s-4); }
+.hint { color:var(--fg-2); font-size:var(--fs-small); margin-top:var(--s-2); }
+.checks { list-style:none; padding:0; margin:0; }
+.checks li { border-bottom:var(--border-soft); padding:var(--s-3) 0; }
+.checks strong { display:block; }
+.checks span { color:var(--fg-2); }
+.checks li[data-state="pass"] strong { color:var(--success); }
+.checks li[data-state="fail"] strong { color:var(--error); }
+.checks li[data-state="wait"] strong { color:var(--warn); }
+dl { margin:0; }
+dt { color:var(--fg-2); margin-top:var(--s-3); }
+dd { margin:var(--s-1) 0 0; overflow-wrap:anywhere; font-family:var(--font-mono); font-size:var(--fs-small); }
+.boundary { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--s-3); margin-bottom:var(--s-4); }
+.boundary div { padding:var(--s-4); border:var(--border); background:var(--bg-inset); border-radius:var(--r-2); }
+.boundary strong { display:block; margin-bottom:var(--s-2); }
+.boundary small { display:block; }
+.result-title { font-size:var(--fs-h2); margin:0 0 var(--s-3); }
+.tt-about { padding:var(--s-5); background:var(--ready-bg); border:var(--bw-1) solid var(--ready-border); border-radius:var(--r-3); color:var(--ready); }
+.tt-about p { color:inherit; margin:0; }
+li { margin-bottom:var(--s-2); }
+summary { cursor:pointer; font-weight:var(--fw-semibold); padding:var(--s-3) 0; }
+.table-wrap { overflow:auto; }
+.concept-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 var(--s-5); }
+.concept-flow { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr); gap:var(--s-3); align-items:stretch; margin-top:var(--s-5); }
+.concept-card { min-width:0; padding:var(--s-4); border:var(--border); border-radius:var(--r-2); background:var(--bg-inset); }
+.concept-card h3 { font-size:var(--fs-h3); margin-top:0; }
+.concept-arrow { align-self:center; color:var(--fg-2); font-size:var(--fs-h2); }
+.concept-bytes { display:block; white-space:pre-wrap; overflow-wrap:anywhere; font-family:var(--font-mono); font-size:var(--fs-small); padding:var(--s-3); border:var(--border-soft); }
+.concept-badges { display:flex; flex-wrap:wrap; gap:var(--s-2); margin-top:var(--s-3); }
+.concept-badge { border:var(--border); border-radius:var(--r-2); padding:var(--s-2); color:var(--fg-2); font-size:var(--fs-small); }
+.concept-card[data-outcome="accept"] { border-color:var(--success); }
+.concept-card[data-outcome="reject"] { border-color:var(--error); }
+table { width:100%; border-collapse:collapse; }
+th,td { text-align:left; vertical-align:top; padding:var(--s-3); border-bottom:var(--border); }
+th { color:var(--fg-2); }
+@media(max-width:48rem) { main{padding:var(--s-4)} .columns{grid-template-columns:1fr;gap:0} .flow{grid-template-columns:1fr}.flow .arrow{display:none}.boundary{grid-template-columns:1fr}.tt-title{font-size:var(--fs-h1)} }
+@media(max-width:60rem) { .concept-flow{grid-template-columns:1fr} .concept-arrow{justify-self:center;transform:rotate(90deg)} }
+@media(max-width:36rem) { .concept-controls{grid-template-columns:1fr} }
+@media(prefers-reduced-motion:reduce) { * { transition:none!important; } }
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Workshop"><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">← Read the cryptography article</a></nav>
+<header>
+<h1 class="tt-title">Firmware <mark>Trust</mark></h1>
+<p class="lede">What tells a device that its next update came from an authorized signer?</p>
+<p>Change a signed package, try another key, and watch the checks separate. Then examine what a hardware migration actually requires.</p>
+</header>
+<div id="status" class="tt-banner" role="status" aria-live="polite">Preparing a local example. No device is contacted or changed.</div>
+<noscript><div class="tt-banner warn">Enable JavaScript to run the checks. The explanations and source links remain readable.</div></noscript>
+
+<section class="tt-panel" aria-labelledby="journey-title">
+<div class="tt-panel-head"><h2 id="journey-title">Follow the signature</h2><span class="tag">Choose a stage.</span></div>
+<div class="tt-panel-body">
+<div class="flow" aria-label="Signature journey">
+<button data-stage="signer" aria-pressed="true"><strong>1. Vendor signing system</strong><small>Private key signs the package.</small></button><span class="arrow" aria-hidden="true">→</span>
+<button data-stage="package" aria-pressed="false"><strong>2. Update package</strong><small>Readable bytes travel with a signature.</small></button><span class="arrow" aria-hidden="true">→</span>
+<button data-stage="verifier" aria-pressed="false"><strong>3. Device verifier</strong><small>A trusted public key checks the bytes.</small></button>
+</div>
+<div class="detail" id="stage-detail" aria-live="polite">The signing system keeps the private key secret. This workshop creates a temporary key in your browser. Real vendors must protect signing keys separately from devices.</div>
+<p class="hint">A signature supports integrity and origin authentication. It does not encrypt the firmware or prove the software is bug-free.</p>
+</div></section>
+
+<div class="columns">
+<section class="tt-panel" aria-labelledby="package-title">
+<div class="tt-panel-head"><h2 id="package-title">Try an update package</h2><span class="tag">Real ECDSA · P-256 · SHA-256.</span></div>
+<div class="tt-panel-body">
+<p>The fictional device is <strong>Pump-A</strong>, with minimum allowed version <strong>7</strong>. Its trusted key stays fixed.</p>
+<label for="scenario">Example</label>
+<select id="scenario" disabled>
+<option value="original">Original package — authorized signer.</option>
+<option value="changed">One changed byte — signature kept.</option>
+<option value="wrong-key">Wrong signer — same package.</option>
+<option value="rollback">Older version — valid signature.</option>
+<option value="wrong-device">Different device — valid signature.</option>
+</select>
+<label for="package">Received package bytes</label>
+<textarea id="package" spellcheck="false" aria-describedby="package-help" disabled></textarea>
+<p id="package-help" class="hint">The entire UTF-8 text is signed, including version, device name and whitespace. Edit it without signing again.</p>
+<div class="buttons"><button id="verify" class="primary" disabled>Verify package</button><button id="restore" disabled>Restore original</button></div>
+<p id="scenario-explanation" class="hint">Loading the signed sample.</p>
+<details><summary>Inspect the cryptographic evidence</summary>
+<dl><dt>Trusted public-key fingerprint · SHA-256 of SPKI</dt><dd id="fingerprint">Not generated.</dd><dt>Received package digest · SHA-256</dt><dd id="digest">Not checked.</dd><dt>Signature bytes · hexadecimal</dt><dd id="signature">Not generated.</dd></dl>
+<p class="hint">Keys and signatures are regenerated on reload. The private signing key is not exported or saved.</p>
+</details>
+</div></section>
+
+<section class="tt-panel" aria-labelledby="checks-title">
+<div class="tt-panel-head"><h2 id="checks-title">What the device would decide</h2><span class="tag">Cryptography is real. Boot is simulated.</span></div>
+<div class="tt-panel-body">
+<h3 class="result-title" id="verdict">Waiting for keys.</h3>
+<ol class="checks" id="checks">
+<li id="check-signature" data-state="wait"><strong>1. Signature: not checked.</strong><span>Real browser verification against the trusted public key.</span></li>
+<li id="check-format" data-state="wait"><strong>2. Package: not checked.</strong><span>Simulated parsing and required fields.</span></li>
+<li id="check-device" data-state="wait"><strong>3. Device: not checked.</strong><span>Simulated match with Pump-A.</span></li>
+<li id="check-version" data-state="wait"><strong>4. Version: not checked.</strong><span>Simulated rollback protection, minimum version 7.</span></li>
+</ol>
+<p id="verdict-detail" class="detail">An update must pass every modeled check. These four checks are not a complete secure-boot implementation.</p>
+<p class="hint">A valid signature means these bytes match this key. Trust in the vendor identity and key provisioning is assumed here.</p>
+<details><summary>What this example leaves out</summary><p>Real packages may sign a manifest that binds hashes of larger images. Real devices also need robust parsing, key revocation, protected version state, recovery, safe installation and hardware-specific tests. The sample text is never executable firmware.</p></details>
+</div></section>
+</div>
+
+<section class="tt-panel" aria-labelledby="root-title">
+<div class="tt-panel-head"><h2 id="root-title">Where does hardware trust start?</h2><span class="tag">Conceptual boot chain.</span></div>
+<div class="tt-panel-body">
+<p>A root of trust is a foundation the system relies on. It can include protected hardware and firmware.</p>
+<div class="boundary">
+<div><strong>Protected first stage</strong><small>Starts from a trusted verifier and key, or a protected representation of that key.</small></div>
+<div><strong>Authorized next stage</strong><small>Checks the next component before allowing it to execute.</small></div>
+<div><strong>Operating firmware</strong><small>Runs only after the chain's required checks. Details vary by equipment.</small></div>
+</div>
+<p>Updating application firmware does not prove that the first verifier or its signature algorithm can change.</p>
+</div></section>
+
+<div class="columns">
+<section class="tt-panel" aria-labelledby="migration-title">
+<div class="tt-panel-head"><h2 id="migration-title">Plan a signature migration</h2><span class="tag">Illustrative equipment scenarios.</span></div>
+<div class="tt-panel-body">
+<p>Suppose the plan requires ML-DSA at the earliest verification stage. Choose the evidence you have.</p>
+<label for="equipment">Equipment evidence</label>
+<select id="equipment"><option value="unknown">Unknown — update support alone is documented.</option><option value="updateable">Updateable — authenticated verifier migration is documented.</option><option value="fixed">Fixed — first verifier has no supported algorithm update.</option></select>
+<label for="qualification">Qualification evidence</label>
+<select id="qualification"><option value="untested">Not tested — recovery and resource limits are unknown.</option><option value="passed">Documented test — migration and recovery passed on this model.</option></select>
+<label for="old-root">Existing trust mechanism</label>
+<select id="old-root"><option value="trusted">Accepted for the migration window.</option><option value="uncertain">Integrity or trust is uncertain.</option></select>
+<button id="export-plan">Download decision record</button>
+<p class="hint">This does not inspect equipment, recommend a deadline, or change a device.</p>
+</div></section>
+
+<section class="tt-panel" aria-labelledby="plan-title">
+<div class="tt-panel-head"><h2 id="plan-title">Next decision</h2><span class="tag">Based only on selected assumptions.</span></div>
+<div class="tt-panel-body" aria-live="polite">
+<h3 class="result-title" id="plan-verdict"></h3><p id="plan-detail"></p><ul id="plan-actions"></ul>
+<p class="hint">A remote signature update depends on an accepted way to authenticate that update. A new algorithm does not repair an untrusted starting point by itself.</p>
+</div></section>
+</div>
+
+<section class="tt-panel" aria-labelledby="concept-title">
+<div class="tt-panel-head"><h2 id="concept-title">Explore an ML-DSA verification policy</h2><span class="tag">Conceptual simulation · no ML-DSA cryptography.</span></div>
+<div class="tt-panel-body">
+<p>A signing system uses a <strong>private signing key</strong> to create a signature over package bytes. A device uses the matching <strong>trusted public verification key</strong> to check it. The verifier does not create a signature or decrypt the package.</p>
+<p class="hint">These controls model the inputs and decisions, not lattice mathematics or actual signature bytes. Every check in this section, including ECDSA, is simulated. Use the separate exercise above for real ECDSA verification.</p>
+<div class="concept-controls">
+<div><label for="concept-package">Signatures attached to the package</label><select id="concept-package"><option value="mldsa">ML-DSA only — vendor M1.</option><option value="dual">ECDSA E1 + ML-DSA M1 — vendor keys.</option><option value="ecdsa">ECDSA only — vendor E1.</option></select></div>
+<div><label for="concept-policy">Boot policy at this verification stage</label><select id="concept-policy"><option value="mldsa">Require ML-DSA.</option><option value="dual">Require both ECDSA and ML-DSA.</option><option value="ecdsa">Require ECDSA only.</option></select></div>
+<div><label for="concept-keys">Already trusted public verification keys</label><select id="concept-keys"><option value="both">Vendor E1 + vendor M1.</option><option value="mldsa">Vendor M1 only.</option><option value="ecdsa">Vendor E1 only.</option><option value="other">Other keys E2 + M2 — no vendor match.</option><option value="none">No trusted verification keys.</option></select></div>
+<div><label for="concept-bytes">Received bytes compared with signed bytes</label><select id="concept-bytes"><option value="original">Unchanged — valve_limit=40.</option><option value="changed">Changed after signing — valve_limit=41.</option></select></div>
+</div>
+<div class="buttons"><button id="concept-reset">Load valid ML-DSA example</button><button id="concept-missing">Try dual policy with ML-DSA missing</button></div>
+<div class="concept-flow" aria-label="Conceptual package verification flow">
+<div class="concept-card"><h3>1. Receive package</h3><p class="hint">Readable sample bytes; signatures travel alongside them.</p><code id="concept-manifest" class="concept-bytes"></code><div id="concept-signatures" class="concept-badges" aria-label="Attached signature labels"></div><p class="hint">E1 and M1 label different vendor key pairs. They are not real key material.</p></div>
+<span class="concept-arrow" aria-hidden="true">→</span>
+<div class="concept-card"><h3>2. Check with public keys</h3><p id="concept-key-summary" class="hint"></p><ul id="concept-checks" class="checks"></ul></div>
+<span class="concept-arrow" aria-hidden="true">→</span>
+<div id="concept-decision" class="concept-card" role="status" aria-live="polite" aria-atomic="true"><h3>3. Apply the boot policy</h3><p id="concept-required" class="hint"></p><strong id="concept-verdict"></strong><p id="concept-reason"></p><p id="concept-action" class="detail"></p></div>
+</div>
+<p class="detail">A package carrying two signatures is not enough: the verifier must implement each required scheme, trust the corresponding keys and enforce the selected policy. This model assumes the selected schemes are implemented. “Require both” is an illustrative policy, not a standardized package format or a recommendation for every device.</p>
+<p class="hint">Passing this modeled signature gate only allows the next checks. It does not establish compatibility, safe firmware, recovery readiness or post-quantum security for the whole boot chain. An ECDSA-only policy does not gain ML-DSA assurance merely because an extra ML-DSA signature is present.</p>
+</div></section>
+
+<section class="tt-panel" aria-labelledby="pqc-title">
+<div class="tt-panel-head"><h2 id="pqc-title">ECDSA and ML-DSA are signature systems</h2><span class="tag">ML-DSA is explained, not executed here.</span></div>
+<div class="tt-panel-body">
+<div class="table-wrap"><table><caption class="hint">Keep the purpose separate from the algorithm.</caption><thead><tr><th scope="col">Question</th><th scope="col">Digital signature</th><th scope="col">Encryption</th></tr></thead><tbody><tr><th scope="row">What does it do?</th><td>Checks integrity and origin against a trusted verification key.</td><td>Protects confidentiality so authorized recipients can recover plaintext.</td></tr><tr><th scope="row">Can you read this sample?</th><td>Yes. Signing leaves the package readable.</td><td>Encrypted content would need decryption.</td></tr><tr><th scope="row">What changes with ML-DSA?</th><td>A different signature algorithm and different keys, signatures and resource needs.</td><td>ML-DSA does not provide encryption.</td></tr></tbody></table></div>
+<p class="detail">NIST standardized ML-DSA in FIPS 204 as a post-quantum signature scheme. It is designed to resist known quantum attacks; this page neither tests that claim nor predicts a cryptographic break.</p>
+<p>Moving to it requires compatible verifiers, authenticated key provisioning, capacity testing and a recovery plan. Support in an operating system does not establish support in a device's first boot stage.</p>
+</div></section>
+
+<section class="tt-panel" aria-labelledby="sources-title"><div class="tt-panel-head"><h2 id="sources-title">Sources and scope</h2><span class="tag">Primary standards and API reference.</span></div><div class="tt-panel-body">
+<ul>
+<li><a href="https://csrc.nist.gov/pubs/fips/186-5/final">NIST FIPS 186-5 — Digital Signature Standard</a>: signature integrity and authentication; ECDSA specification.</li>
+<li><a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf">NIST FIPS 204 — ML-DSA</a>: a signature standard, including implementation and system-security limits.</li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/193/final">NIST SP 800-193 — Platform Firmware Resiliency</a>: protect, detect and recover; roots of trust.</li>
+<li><a href="https://www.w3.org/TR/webcrypto/">W3C Web Cryptography</a> and <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/verify">MDN verification API</a>: the browser operations used in this exercise.</li>
+</ul>
+<p class="hint">Checked Dec. 6, 2026. The equipment, packages and policy are fictional. No security certification is implied.</p>
+</div></section>
+<footer class="tt-about"><p><strong>About Firmware Trust.</strong> The first ECDSA exercise runs locally through WebCrypto. The ML-DSA policy exercise, boot decisions and migration outcomes are simulations. Use fictional package data. Download the decision record to keep your results.</p></footer>
+</main>
+<script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const encoder = new TextEncoder();
+  const algorithm = {name:'ECDSA',hash:'SHA-256'};
+  let trustedKeys, otherKeys, signature, sequence=0, ready=false;
+  const base = {device:'Pump-A',version:8,firmware:'sample-image: valve_limit=40'};
+  const toText = value => JSON.stringify(value,null,2);
+  const hex = buffer => [...new Uint8Array(buffer)].map(v=>v.toString(16).padStart(2,'0')).join('');
+  const explanation = {
+    original:'The vendor signs version 8 for Pump-A. No received bytes have changed.',
+    changed:'The valve limit changed from 40 to 41 after signing. The original signature was retained.',
+    'wrong-key':'Another key signs the same bytes. The device still trusts only the original vendor key.',
+    rollback:'The vendor signs version 6 correctly. The device policy rejects versions below 7.',
+    'wrong-device':'The vendor signs a Pump-B package correctly. This device is Pump-A.'
+  };
+  const stages = {
+    signer:'The signing system keeps the private key secret. This workshop creates a temporary key in your browser. Real vendors must protect signing keys separately from devices.',
+    package:'This package contains readable firmware text, its device name and its version. All of those bytes are signed together. The signature travels alongside them; it is not a decryption key.',
+    verifier:'The verifier uses a public key that it already trusts. Accepting whatever key arrives with an update would let an unauthorized signer choose the trust anchor. Key provisioning is a separate trust decision.'
+  };
+  document.querySelectorAll('[data-stage]').forEach(button=>button.addEventListener('click',()=>{
+    document.querySelectorAll('[data-stage]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+    $('stage-detail').textContent=stages[button.dataset.stage];
+  }));
+  function banner(text,state='') { $('status').textContent=text; $('status').className='tt-banner '+state; }
+  function check(id,title,detail,state='wait') {
+    const row=$('check-'+id); row.dataset.state=state; row.querySelector('strong').textContent=title; row.querySelector('span').textContent=detail;
+  }
+  function pending() {
+    $('verdict').textContent='Changed. Verify again.';
+    $('verdict-detail').textContent='The displayed bytes have not been checked against the retained signature.';
+    check('signature','1. Signature: not checked.','Real ECDSA verification must run again.');
+    check('format','2. Package: waiting.','Simulated field checks follow signature verification.');
+    check('device','3. Device: waiting.','Expected device: Pump-A.');
+    check('version','4. Version: waiting.','Minimum version: 7.');
+    $('digest').textContent='Not checked for these bytes.';
+  }
+  function policy(text,valid) {
+    if(!valid) return {state:'reject-signature',format:null,device:null,version:null};
+    let value;
+    try { value=JSON.parse(text); } catch { return {state:'reject-format',format:false,device:null,version:null}; }
+    const format=Boolean(value && !Array.isArray(value) && typeof value.device==='string' && Number.isSafeInteger(value.version) && value.version>=0 && typeof value.firmware==='string' && value.firmware.length>0);
+    if(!format) return {state:'reject-format',format:false,device:null,version:null};
+    const device=value.device==='Pump-A', version=value.version>=7;
+    return {state:device&&version?'accept':!device?'reject-device':'reject-version',format,device,version};
+  }
+  async function verify() {
+    if(!ready||!signature) return;
+    const ticket=++sequence, text=$('package').value;
+    $('verify').disabled=true;
+    try {
+      const [valid,digest]=await Promise.all([crypto.subtle.verify(algorithm,trustedKeys.publicKey,signature,encoder.encode(text)),crypto.subtle.digest('SHA-256',encoder.encode(text))]);
+      if(ticket!==sequence) return;
+      $('digest').textContent=hex(digest);
+      const outcome=policy(text,valid);
+      check('signature',valid?'1. Signature: valid.':'1. Signature: invalid.',valid?'Real ECDSA check passed against the trusted vendor key.':'Real ECDSA check failed. Bytes, signature or signer do not match the trusted key.',valid?'pass':'fail');
+      check('format',outcome.format===null?'2. Package: not trusted.':outcome.format?'2. Package: usable.':'2. Package: invalid format.',outcome.format===null?'No policy decision uses unauthenticated fields.':'Simulated check of required fields and integer version.',outcome.format===null?'wait':outcome.format?'pass':'fail');
+      check('device',outcome.device===null?'3. Device: not checked.':outcome.device?'3. Device: Pump-A matches.':'3. Device: wrong equipment.',outcome.device===null?'An authenticated, usable package is required.':'Simulated match against this device family.',outcome.device===null?'wait':outcome.device?'pass':'fail');
+      check('version',outcome.version===null?'4. Version: not checked.':outcome.version?'4. Version: meets minimum.':'4. Version: rollback blocked.',outcome.version===null?'An authenticated, usable package is required.':'Simulated check against protected minimum version 7.',outcome.version===null?'wait':outcome.version?'pass':'fail');
+      const messages={
+        accept:['Accept in this simulation.','All four modeled checks pass. This is not proof of safe firmware or a complete secure-boot design.'],
+        'reject-signature':['Reject this package.','The device cannot authenticate these bytes with its trusted key. Do not replace hardware merely because an update fails verification.'],
+        'reject-format':['Reject this package.','The signature is valid, but the signed data is not a usable package. Authentication does not make malformed content safe.'],
+        'reject-device':['Reject for this device.','The signature is valid, but it authenticates a package for different equipment.'],
+        'reject-version':['Reject the older version.','The signature is valid. The separate version policy prevents this modeled rollback.']
+      };
+      [$('verdict').textContent,$('verdict-detail').textContent]=messages[outcome.state];
+      $('verdict').dataset.outcome=outcome.state;
+      banner(valid?'Real signature check: valid. The boot decision below also applies simulated policy.':'Real signature check: invalid. The simulated device rejects this package.',valid?'success':'error');
+    } catch(error) {
+      if(ticket===sequence) { banner('Verification could not run: '+error.name+'. No result is assumed.','error'); $('verdict').textContent='Verification unavailable.'; }
+    } finally { if(ticket===sequence) $('verify').disabled=false; }
+  }
+  async function loadScenario(name) {
+    if(!ready) return;
+    const ticket=++sequence;
+    ['scenario','verify','restore','package'].forEach(id=>$(id).disabled=true);
+    banner('Signing a fictional package locally.');
+    try {
+      const value={...base};
+      if(name==='rollback') value.version=6;
+      if(name==='wrong-device') value.device='Pump-B';
+      let text=toText(value);
+      const newSignature=await crypto.subtle.sign(algorithm,name==='wrong-key'?otherKeys.privateKey:trustedKeys.privateKey,encoder.encode(text));
+      if(ticket!==sequence) return;
+      signature=newSignature;
+      if(name==='changed') text=text.replace('valve_limit=40','valve_limit=41');
+      $('package').value=text; $('signature').textContent=hex(signature); $('scenario-explanation').textContent=explanation[name];
+      pending();
+    } catch(error) { banner('Signing could not run: '+error.name+'. No result is assumed.','error'); return; }
+    finally { if(ticket===sequence) ['scenario','verify','restore','package'].forEach(id=>$(id).disabled=false); }
+    if(ticket===sequence) await verify();
+  }
+  function plan(equipment,qualification,oldRoot) {
+    if(oldRoot==='uncertain') return {code:'trust-uncertain',title:'Investigate the starting trust.',detail:'A signed remote update cannot establish trust if its only authentication path is already in doubt.',actions:['Identify the affected keys, algorithms and verification stages.','Obtain an independent vendor-supported recovery or provisioning path.','Compare containment, service and replacement options using verified equipment evidence.']};
+    if(equipment==='unknown') return {code:'investigate',title:'Investigate. Do not assume replacement.',detail:'Firmware update support alone does not show that the first verifier can accept ML-DSA.',actions:['Ask which verification stages, keys and algorithms are changeable.','Obtain the authenticated migration and recovery procedure for the exact hardware revision.','Request memory, storage and verification-time measurements.']};
+    if(equipment==='fixed') return {code:'fixed-verifier',title:'Escalate the fixed-verifier constraint.',detail:'Under this scenario, a software update cannot meet the stated requirement at the first stage. Adding ML-DSA later leaves the earlier dependency in place.',actions:['Confirm that no supported alternative trust path exists for this hardware revision.','Evaluate a vendor service procedure, compensating controls or a replacement plan.','Base the decision on exposure, service life, support and the actual migration requirement.']};
+    if(qualification!=='passed') return {code:'qualify',title:'Qualify the documented update path.',detail:'A supported migration path is a candidate. It still needs equipment-specific testing before deployment.',actions:['Verify the authorized path to the new verifier and keys.','Test package size, boot time, memory and recovery after interrupted installation.','Confirm rollback policy and staged deployment with the vendor.']};
+    return {code:'candidate',title:'Candidate for a staged migration.',detail:'The chosen assumptions include a documented path, accepted starting trust and a successful model-specific test. They do not prove your actual fleet is ready.',actions:['Retain the test record and vendor support commitment.','Pilot on the exact deployed revisions and monitor recovery behavior.','Authorize rollout through the normal equipment change process.']};
+  }
+  function renderPlan() {
+    const result=plan($('equipment').value,$('qualification').value,$('old-root').value);
+    $('plan-verdict').textContent=result.title; $('plan-verdict').dataset.outcome=result.code; $('plan-detail').textContent=result.detail;
+    $('plan-actions').replaceChildren(...result.actions.map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
+    return result;
+  }
+  function conceptualVerification(packageType,bootPolicy,keys,bytes) {
+    const required=bootPolicy==='dual'?['ecdsa','mldsa']:[bootPolicy];
+    const checks=['ecdsa','mldsa'].map(scheme=>{
+      const present=packageType==='dual'||packageType===scheme;
+      const trusted=keys==='both'||keys===scheme;
+      const state=!present?'missing':!trusted?'untrusted':bytes!=='original'?'changed':'pass';
+      return {scheme,present,trusted,state,required:required.includes(scheme)};
+    });
+    return {outcome:checks.every(check=>!check.required||check.state==='pass')?'accept':'reject',required,checks};
+  }
+  function renderConcept() {
+    const packageType=$('concept-package').value, bootPolicy=$('concept-policy').value, keys=$('concept-keys').value, bytes=$('concept-bytes').value;
+    const result=conceptualVerification(packageType,bootPolicy,keys,bytes);
+    const names={ecdsa:'ECDSA',mldsa:'ML-DSA'}, keyIds={ecdsa:'E1',mldsa:'M1'};
+    $('concept-manifest').textContent='device=Pump-A\nversion=8\nvalve_limit='+(bytes==='original'?'40':'41');
+    $('concept-signatures').replaceChildren(...result.checks.filter(check=>check.present).map(check=>{const badge=document.createElement('span');badge.className='concept-badge';badge.textContent=names[check.scheme]+' signature · '+keyIds[check.scheme];return badge;}));
+    $('concept-key-summary').textContent='Trusted keys: '+{both:'vendor E1 and vendor M1.',mldsa:'vendor M1 only.',ecdsa:'vendor E1 only.',other:'E2 and M2, which do not match the signing keys.',none:'none.'}[keys];
+    $('concept-checks').replaceChildren(...result.checks.map(check=>{
+      const row=document.createElement('li'), title=document.createElement('strong'), detail=document.createElement('span');
+      const labels={pass:'modeled pass',missing:'signature missing',untrusted:'no matching trusted key',changed:'signed bytes changed'};
+      row.dataset.scheme=check.scheme;row.dataset.check=check.state;row.dataset.state=check.state==='pass'?'pass':check.required?'fail':'wait';
+      title.textContent=names[check.scheme]+': '+labels[check.state]+'.';
+      detail.textContent=(check.required?'Required by this policy. ':'Not required by this policy. ')+{pass:'The model assumes a correctly generated signature and unchanged bytes.',missing:'There is no signature for this scheme to check.',untrusted:'A key for another signer cannot authenticate this signature.',changed:'The retained signature does not match the received content.'}[check.state];
+      row.append(title,detail);return row;
+    }));
+    $('concept-decision').dataset.outcome=result.outcome;
+    $('concept-required').textContent='Policy requires: '+result.required.map(scheme=>names[scheme]).join(' AND ')+'.';
+    $('concept-verdict').textContent=result.outcome==='accept'?'Accept at this modeled signature gate.':'Reject at this modeled signature gate.';
+    const failed=result.checks.filter(check=>check.required&&check.state!=='pass');
+    $('concept-reason').textContent=result.outcome==='accept'?'Every required signature passes the conceptual check.':failed.map(check=>names[check.scheme]+': '+{missing:'required signature is missing',untrusted:'matching trusted public key is absent',changed:'received bytes no longer match the signed bytes'}[check.state]).join('; ')+'.';
+    $('concept-action').textContent=result.outcome==='accept'?'→ Continue to device, version and safe-installation checks. Do not treat this as permission to execute firmware.':'→ Stop this update. Obtain the correct signed package or resolve key provisioning through an already authenticated procedure. Do not weaken the policy to make this example pass.';
+    return result;
+  }
+  ['concept-package','concept-policy','concept-keys','concept-bytes'].forEach(id=>$(id).addEventListener('change',renderConcept));
+  function loadConcept(packageType,bootPolicy) {
+    $('concept-package').value=packageType;$('concept-policy').value=bootPolicy;$('concept-keys').value='both';$('concept-bytes').value='original';renderConcept();
+  }
+  $('concept-reset').addEventListener('click',()=>loadConcept('mldsa','mldsa'));
+  $('concept-missing').addEventListener('click',()=>loadConcept('ecdsa','dual'));
+  renderConcept();
+  ['equipment','qualification','old-root'].forEach(id=>$(id).addEventListener('change',renderPlan));
+  $('export-plan').addEventListener('click',()=>{
+    const data={tool:'Firmware Trust',kind:'illustrative scenario, not equipment inspection',assumptions:{equipment:$('equipment').value,qualification:$('qualification').value,existingTrust:$('old-root').value},decision:renderPlan()};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})), link=document.createElement('a');
+    link.href=url;link.download='firmware-trust-decision.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  $('scenario').addEventListener('change',()=>loadScenario($('scenario').value));
+  $('restore').addEventListener('click',()=>{ $('scenario').value='original';loadScenario('original'); });
+  $('verify').addEventListener('click',verify);
+  $('package').addEventListener('input',()=>{++sequence;pending();$('verify').disabled=false;banner('Package edited. The old signature is retained; verify again.','warn');});
+  renderPlan();
+  async function init() {
+    if(!globalThis.crypto?.subtle) { banner('Real checks are unavailable here. Open this file in a browser with WebCrypto, or serve it on localhost. Migration scenarios still work.','warn');$('verdict').textContent='WebCrypto unavailable.';return; }
+    try {
+      [trustedKeys,otherKeys]=await Promise.all([crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']),crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify'])]);
+      const publicBytes=await crypto.subtle.exportKey('spki',trustedKeys.publicKey);
+      $('fingerprint').textContent=hex(await crypto.subtle.digest('SHA-256',publicBytes));
+      ready=true;await loadScenario('original');
+    } catch(error) {banner('Local cryptography could not initialize: '+error.name+'. Migration scenarios still work.','error');$('verdict').textContent='Cryptography unavailable.';}
+  }
+  window.firmwareTrust={policy,plan,conceptualVerification};
+  init();
+})();
+</script>
+</body>
+</html>
