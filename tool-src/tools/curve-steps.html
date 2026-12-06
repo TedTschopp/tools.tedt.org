@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Curve Steps · Ted’s Tools</title><meta name="description" content="Add dots on a tiny curve, then send just enough information for two people to meet at the same point.">
+<link rel="canonical" href="https://tools.tedt.org/curve-steps.html">
+<style>/* ============================================================
+   Ted's Tools — colors_and_type.css
+   The canonical token file. Import this in any artifact:
+       <link rel="stylesheet" href="colors_and_type.css">
+   Use the CSS vars below — never hardcode hex or px.
+
+   Primary mode: DARK. Light mode is provided but Ted's Tools
+   ship dark-first because the audience is developers in a
+   terminal-adjacent context.
+   ============================================================ */
+
+/* ---- Webfonts -------------------------------------------------
+   Inter Tight (display), Inter (body), JetBrains Mono (code/UI).
+   Loaded from Google Fonts CDN; offline notes in /fonts/README.md.
+   ----------------------------------------------------------- */
+
+/* ===============================================================
+   1. PALETTE — raw colors. Reference these only from the semantic
+      layer below.
+   =============================================================== */
+:root {
+  /* Dark-mode surfaces — a hair warmer than GitHub's #0d1117. */
+  --plt-bg-900:    #0c0f14;   /* page background, deepest */
+  --plt-bg-800:    #11151b;   /* sunken / textarea */
+  --plt-bg-700:    #161b22;   /* default panel surface */
+  --plt-bg-600:    #1c222b;   /* panel hover / raised */
+  --plt-bg-500:    #232a35;   /* even higher elevation, modal */
+  --plt-bg-mark:   #2c333a;   /* title-highlight box (the brand move) */
+
+  --plt-line-700:  #21262d;   /* faint divider */
+  --plt-line-600:  #30363d;   /* default 1px panel border */
+  --plt-line-500:  #484f58;   /* heavy / focus rule */
+
+  --plt-fg-50:     #f4f6f8;   /* highest contrast text */
+  --plt-fg-100:    #e6edf3;   /* primary text */
+  --plt-fg-200:    #b1bac4;   /* secondary text */
+  --plt-fg-300:    #7d8590;   /* muted helper text */
+  --plt-fg-400:    #6e7681;   /* placeholder, disabled label */
+  --plt-fg-500:    #484f58;   /* lowest readable / icon ghost */
+
+  /* Light-mode surfaces — same hues, inverted lightness. */
+  --plt-paper-50:  #ffffff;
+  --plt-paper-100: #f6f8fa;   /* light page bg */
+  --plt-paper-200: #eaeef2;
+  --plt-paper-300: #d0d7de;
+  --plt-paper-400: #afb8c1;
+
+  /* Blue — primary action (Render, Analyze, Pick Script). */
+  --plt-blue-700:  #1158c7;
+  --plt-blue-600:  #1f6feb;   /* primary button bg */
+  --plt-blue-500:  #388bfd;   /* hover */
+  --plt-blue-300:  #79b8ff;
+  --plt-blue-100:  rgba(31, 111, 235, 0.15);
+
+  /* Copper — secondary action, status-ready bullet, About footer. */
+  --plt-copper-700: #c25a1e;
+  --plt-copper-600: #f0883e;   /* default copper accent */
+  --plt-copper-500: #ff9b51;   /* hover */
+  --plt-copper-100: rgba(240, 136, 62, 0.14);
+  --plt-copper-bg-deep: #2a1408;   /* status banner ground (dark) */
+  --plt-copper-bg-mid:  #391d09;
+  --plt-copper-border:  #5c2d10;
+
+  /* Status hues — moss/mustard/clay, dark-mode tuned. */
+  --plt-moss-600:    #3fb950;   /* success fg on banner */
+  --plt-moss-bg:     #0d2818;
+  --plt-moss-border: #1f5436;
+
+  --plt-mustard-600: #d29922;
+  --plt-mustard-bg:  #2c2410;
+  --plt-mustard-border: #614a1e;
+
+  --plt-clay-600:    #f85149;
+  --plt-clay-bg:     #2e1112;
+  --plt-clay-border: #67272a;
+}
+
+/* ===============================================================
+   2. SEMANTIC TOKENS — dark mode (default).
+   =============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surface */
+  --bg:           var(--plt-bg-900);
+  --bg-sunken:    var(--plt-bg-800);
+  --bg-raised:   var(--plt-bg-700);
+  --bg-card:     var(--plt-bg-700);
+  --bg-inset:    var(--plt-bg-800);
+  --bg-hover:    var(--plt-bg-600);
+  --bg-modal:    var(--plt-bg-500);
+  --bg-overlay:  rgba(0, 0, 0, 0.6);
+  --bg-mark:     var(--plt-bg-mark);     /* the title highlight box */
+
+  /* Foreground */
+  --fg:           var(--plt-fg-100);
+  --fg-strong:    var(--plt-fg-50);
+  --fg-2:         var(--plt-fg-200);
+  --fg-muted:     var(--plt-fg-300);
+  --fg-placeholder: var(--plt-fg-400);
+  --fg-ghost:     var(--plt-fg-500);
+  --fg-on-accent: #ffffff;   /* text on blue button */
+  --fg-on-copper: #1a0c04;   /* text on filled copper (rare) */
+
+  /* Lines */
+  --rule:        var(--plt-line-600);
+  --rule-soft:   var(--plt-line-700);
+  --rule-strong: var(--plt-line-500);
+
+  /* Action — blue is primary, copper is secondary. */
+  --accent:        var(--plt-blue-600);
+  --accent-hover:  var(--plt-blue-500);
+  --accent-active: var(--plt-blue-700);
+  --accent-tint:   var(--plt-blue-100);
+
+  --copper:        var(--plt-copper-600);
+  --copper-hover:  var(--plt-copper-500);
+  --copper-tint:   var(--plt-copper-100);
+
+  --link:          var(--plt-blue-300);
+  --link-hover:    var(--plt-blue-500);
+
+  /* Status colors */
+  --success:        var(--plt-moss-600);
+  --success-bg:     var(--plt-moss-bg);
+  --success-border: var(--plt-moss-border);
+
+  --warn:           var(--plt-mustard-600);
+  --warn-bg:        var(--plt-mustard-bg);
+  --warn-border:    var(--plt-mustard-border);
+
+  --error:          var(--plt-clay-600);
+  --error-bg:       var(--plt-clay-bg);
+  --error-border:   var(--plt-clay-border);
+
+  /* Status-ready uses copper (this is the Ted's Tools default
+     "Ready — …" banner across every tool). */
+  --ready:          var(--plt-copper-600);
+  --ready-bg:       var(--plt-copper-bg-deep);
+  --ready-border:   var(--plt-copper-border);
+
+  /* Selection */
+  --selection-bg: rgba(31, 111, 235, 0.35);
+  --selection-fg: var(--plt-fg-50);
+
+  /* ----------- Type families ----------- */
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'IBM Plex Mono', 'Menlo', monospace;
+
+  /* ----------- Type scale ----------- */
+  --fs-display:   42px;   /* tool title — "QR Builder" */
+  --fs-h1:        32px;
+  --fs-h2:        22px;
+  --fs-h3:        17px;   /* panel headers — "Options" */
+  --fs-h4:        14px;
+  --fs-body:      14px;   /* default UI text */
+  --fs-body-lg:   15px;   /* longer-form running text */
+  --fs-small:     13px;
+  --fs-micro:     12px;
+  --fs-eyebrow:   11px;
+
+  /* ----------- Line heights ----------- */
+  --lh-tight:     1.15;
+  --lh-snug:      1.3;
+  --lh-normal:    1.5;
+  --lh-loose:     1.65;
+
+  /* ----------- Letter spacing ----------- */
+  --tracking-tight:    -0.02em;   /* display + h1 */
+  --tracking-normal:   -0.01em;   /* h2/h3 */
+  --tracking-body:     0;
+  --tracking-wide:     0.04em;
+  --tracking-eyebrow:  0.08em;
+
+  /* ----------- Weights ----------- */
+  --fw-regular:   400;
+  --fw-medium:    500;
+  --fw-semibold:  600;
+  --fw-bold:      700;
+  --fw-black:     800;
+
+  /* ----------- Spacing scale (4-pt) ----------- */
+  --s-0:    0;
+  --s-1:    4px;
+  --s-2:    8px;
+  --s-3:    12px;
+  --s-4:    16px;
+  --s-5:    20px;
+  --s-6:    24px;
+  --s-7:    32px;
+  --s-8:    48px;
+  --s-9:    64px;
+
+  /* ----------- Radii — slightly softer than I previously set. ----------- */
+  --r-0:   0;
+  --r-1:   4px;      /* small chips, kbd */
+  --r-2:   6px;      /* buttons, inputs */
+  --r-3:   8px;      /* panels, cards (default) */
+  --r-4:   12px;     /* large surfaces / modal */
+  --r-pill: 999px;   /* segment / category pill */
+
+  /* ----------- Borders ----------- */
+  --bw-1:  1px;
+  --bw-2:  2px;
+  --border:        var(--bw-1) solid var(--rule);
+  --border-soft:   var(--bw-1) solid var(--rule-soft);
+  --border-strong: var(--bw-1) solid var(--rule-strong);
+
+  /* ----------- Shadows — soft and short for dark mode. ----------- */
+  --shadow-0:     none;
+  --shadow-1:     0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-2:     0 1px 0 rgba(0, 0, 0, 0.3),
+                  0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3:     0 2px 0 rgba(0, 0, 0, 0.3),
+                  0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.35);
+
+  /* ----------- Motion ----------- */
+  --ease-out:    cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in:     cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-stand:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-normal:  180ms;
+  --dur-slow:    280ms;
+
+  /* ----------- Layout ----------- */
+  --content-max:    72ch;
+  --tool-max:       1280px;
+  --gutter:         var(--s-6);
+  --safe-padding:   var(--s-7);
+
+  /* z stack */
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sticky:  100;
+  --z-overlay: 1000;
+  --z-modal:   1100;
+  --z-toast:   1200;
+}
+
+/* ===============================================================
+   3. LIGHT MODE — provided for parity; not the default.
+      Activate explicitly with <html data-theme="light">.
+   =============================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg:          var(--plt-paper-100);
+  --bg-sunken:   var(--plt-paper-200);
+  --bg-raised:   var(--plt-paper-50);
+  --bg-card:     var(--plt-paper-50);
+  --bg-inset:    var(--plt-paper-100);
+  --bg-hover:    var(--plt-paper-200);
+  --bg-modal:    var(--plt-paper-50);
+  --bg-overlay:  rgba(15, 18, 22, 0.55);
+  --bg-mark:     #ebe5d4;
+
+  --fg:           #1f2328;
+  --fg-strong:    #0d1117;
+  --fg-2:         #4a5159;
+  --fg-muted:     #59636e;
+  --fg-placeholder: #8c959f;
+  --fg-ghost:     #afb8c1;
+  --fg-on-accent: #ffffff;
+  --fg-on-copper: #ffffff;
+
+  --rule:        var(--plt-paper-300);
+  --rule-soft:   var(--plt-paper-200);
+  --rule-strong: var(--plt-paper-400);
+
+  --link:        #0969da;
+  --link-hover:  #0550ae;
+
+  --ready:        #c25a1e;
+  --ready-bg:     #fff1e5;
+  --ready-border: #ffd6b3;
+
+  --success-bg:    #dafbe1;
+  --success-border:#b4f1c3;
+  --success:       #1a7f37;
+
+  --warn-bg:    #fff8c5;
+  --warn-border:#eac54f;
+  --warn:       #9a6700;
+
+  --error-bg:    #ffebe9;
+  --error-border:#ffc1ba;
+  --error:       #cf222e;
+
+  --selection-bg: rgba(31, 111, 235, 0.20);
+  --selection-fg: #0d1117;
+
+  --shadow-1: 0 1px 0 rgba(31, 35, 40, 0.04);
+  --shadow-2: 0 1px 0 rgba(31, 35, 40, 0.04),
+              0 4px 12px -2px rgba(31, 35, 40, 0.08);
+  --shadow-3: 0 2px 0 rgba(31, 35, 40, 0.04),
+              0 12px 28px -6px rgba(31, 35, 40, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.30);
+}
+
+/* ===============================================================
+   4. RESET — just enough.
+   =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+  font-feature-settings: 'cv11', 'ss01', 'kern';   /* Inter niceties */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--selection-bg); color: var(--selection-fg); }
+
+/* ===============================================================
+   5. SEMANTIC TYPE — element-level defaults.
+   =============================================================== */
+.t-display, .display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+}
+
+/* Title with the selection-highlight word — the signature pattern.
+   Mark up like:  <h1 class="t-tool-title">QR <mark>Builder</mark> —
+                  <span class="t-tool-sub">QR Code Generator</span></h1>   */
+.t-tool-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.t-tool-title mark {
+  background: var(--bg-mark);
+  color: var(--fg-strong);
+  padding: 0 0.08em;
+  border-radius: 4px;
+  margin: 0 0.02em;
+}
+.t-tool-sub {
+  font-weight: var(--fw-medium);
+  color: var(--fg-muted);
+  margin-left: 0.3em;
+}
+
+h1, .t-h1 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0 0 var(--s-5) 0;
+}
+h2, .t-h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-normal);
+  color: var(--fg-strong);
+  margin: var(--s-7) 0 var(--s-3) 0;
+}
+h3, .t-h3 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+h4, .t-h4 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-5) 0 var(--s-2) 0;
+}
+
+.t-eyebrow {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-eyebrow);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--fg-muted);
+}
+
+p, .t-body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
+  color: var(--fg);
+  margin: 0 0 var(--s-4) 0;
+  max-width: var(--content-max);
+}
+.t-small, small  { font-size: var(--fs-small); line-height: var(--lh-normal); color: var(--fg-2); }
+.t-micro         { font-family: var(--font-body); font-size: var(--fs-micro); color: var(--fg-muted); }
+.t-mono          { font-family: var(--font-mono); }
+.t-muted         { color: var(--fg-muted); }
+
+code, .t-code, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-inset);
+  padding: 0.08em 0.36em;
+  border: var(--bw-1) solid var(--rule-soft);
+  border-radius: var(--r-1);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: var(--fw-medium);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  border: var(--bw-1) solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  padding: 0.12em 0.48em;
+  display: inline-block;
+}
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: var(--lh-normal);
+  background: var(--bg-inset);
+  border: var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  overflow-x: auto;
+  color: var(--fg);
+}
+pre code { background: none; border: 0; padding: 0; }
+
+a, .t-link {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+a:hover { color: var(--link-hover); border-bottom-color: currentColor; }
+
+hr {
+  border: 0;
+  border-top: var(--border-soft);
+  margin: var(--s-6) 0;
+}
+
+/* Tool tagline that sits under the title (e.g.
+   "Paste text or a URL, and get a clean QR code. Press ⌘+Enter to render.") */
+.t-tagline {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  margin: var(--s-2) 0 var(--s-5) 0;
+  line-height: var(--lh-normal);
+}
+.t-tagline kbd { vertical-align: baseline; }
+
+/* About-footer paragraph. Bold-prefix the tool name. */
+.t-about {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--ready);
+  line-height: var(--lh-normal);
+}
+.t-about strong { color: var(--ready); font-weight: var(--fw-bold); }
+
+/* ===============================================================
+   6. LOCAL @font-face FALLBACK — see /fonts/README.md.
+   =============================================================== */
+/*
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterVariable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterTight-Variable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display: swap; }
+*/
+
+*{box-sizing:border-box}
+html{scroll-padding-block-start:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.55}
+.math-page{max-width:72rem;margin:0 auto;padding:0 clamp(1rem,4vw,3.5rem) 3rem;min-width:0}
+.math-page a{color:var(--plt-blue-300);text-decoration-thickness:.08em;text-underline-offset:.18em}
+.math-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;border-bottom:1px solid var(--rule);padding:1rem 0}
+.math-top a{font-weight:650}.math-head{padding:1.5rem 0 1.15rem}.math-kicker{color:var(--copper);font:600 .79rem/1.4 var(--font-mono);margin:0 0 .55rem}
+.math-head .t-tool-title{font-size:clamp(2.3rem,5vw,4rem);letter-spacing:-.055em;line-height:1.05;margin:0}
+.math-head p.math-intro{font-size:clamp(1rem,1.8vw,1.23rem);line-height:1.5;color:var(--fg-2);max-width:63ch;margin:.75rem 0 0}
+.math-status{padding:.65rem 1rem;border-left:.2rem solid var(--copper);color:var(--fg);background:var(--bg-card);margin:0 0 1rem}
+.math-lesson{min-width:0;font-size:1rem}.math-lesson>*{min-width:0}.math-lesson h2{font-family:var(--font-display);font-size:clamp(1.22rem,2.4vw,1.6rem);line-height:1.2;margin:0 0 .7rem}.math-lesson h3{font-family:var(--font-display);line-height:1.3}
+.math-lesson .panel{min-width:0;background:var(--bg-card);border:1px solid var(--rule);border-radius:var(--r-3);padding:clamp(.85rem,2vw,1.4rem);margin:0 0 1rem}
+.math-lesson .layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.math-lesson .controls{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem}
+.math-page button,.math-page select,.math-page input:not([type=range]):not([type=checkbox]):not([type=radio]){font:inherit;max-width:100%;border:1px solid var(--rule-strong);background:var(--bg-inset);color:var(--fg);border-radius:var(--r-2);padding:.46rem .65rem}
+.math-page button,.math-page select{cursor:pointer}.math-page button:hover:not(:disabled){border-color:var(--copper)}.math-page button:disabled{opacity:.6;cursor:default}
+.math-page .primary{background:var(--accent);color:var(--fg-on-accent);border-color:var(--accent)}.math-page :focus-visible{outline:3px solid var(--plt-blue-300);outline-offset:3px}
+.math-page input[type=range]{accent-color:var(--accent);max-width:100%}.math-page summary{cursor:pointer}.math-lesson .muted{color:var(--fg-2)}
+.math-foot{padding:1rem;border:1px solid var(--ready-border);background:var(--ready-bg);border-radius:var(--r-3);margin-top:1.5rem;color:var(--fg)}
+.math-foot p{margin:0}.math-foot .turns{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--ready-border);margin-top:.85rem;padding-top:.85rem}
+.math-map{font-size:.94rem}.math-map summary{color:var(--fg-2);text-decoration:underline;text-underline-offset:.18em}.math-map ol{padding-left:1.5rem}.math-map li{padding:.2rem 0}.math-map [aria-current]{color:var(--copper)}
+.math-page .skip{position:absolute;left:-10000px}.math-page .skip:focus{position:static}
+@media(max-width:43rem){.math-lesson .layout{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.math-page *, .math-page *:before,.math-page *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.curve-lab p{max-width:78ch}.curve-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(1rem,3vw,2rem);align-items:center}.curve-figure{margin:0;background:var(--bg-inset);border:1px solid var(--rule);border-radius:.7rem;padding:.6rem}.curve-figure svg{width:100%;height:auto;max-height:26rem;display:block}.curve-figure figcaption{font-size:.85rem;color:var(--fg-2);padding:.3rem .6rem}.curve-actions label,.curve-person label{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-weight:650}.curve-actions input[type=range],.curve-person input[type=range]{width:100%;min-height:2rem;accent-color:var(--accent)}.curve-actions output,.curve-person output{background:var(--bg-inset);padding:.15rem .55rem;border-radius:.35rem;color:var(--copper);font-variant-numeric:tabular-nums}.curve-buttons{display:flex;flex-wrap:wrap;gap:.4rem;margin:.35rem 0 1rem}.curve-points{margin:0}.curve-points div{display:flex;align-items:center;justify-content:space-between;gap:.35rem;padding:.45rem 0;border-bottom:1px solid var(--rule)}.curve-points dt{display:flex;gap:.6rem;align-items:center}.curve-points dd,.curve-track strong{margin:0;font:600 1.02rem/1.4 ui-monospace,monospace}.key-shape{display:inline-block;box-sizing:border-box;width:.8rem;height:.8rem;flex:none}.key-shape.start{width:.65rem;height:.65rem;transform:rotate(45deg);background:var(--plt-blue-300)}.key-shape.current{border:2px solid var(--copper);border-radius:50%}.key-shape.next{border:2px solid var(--success);border-radius:2px}.curve-story{border-left:3px solid var(--copper);background:var(--bg-inset);padding:.7rem .9rem;line-height:1.55}.curve-actions .curve-check{display:flex;justify-content:flex-start;align-items:center;font-size:.9rem;font-weight:500}.curve-check input{width:1.1rem;height:1.1rem;accent-color:var(--accent);flex:none}.curve-lab details{margin-top:1rem}.curve-lab summary{cursor:pointer;color:var(--fg-strong);font-weight:650}.curve-people{display:grid;grid-template-columns:1fr 1fr;gap:1.3rem}.curve-tracks{display:grid;gap:.6rem;margin:1rem 0}.curve-track{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:.55rem;align-items:center}.curve-track>div{border:1px solid var(--rule);padding:.7rem;background:var(--bg-inset);border-radius:.5rem}.curve-track small,.curve-track strong{display:block}.curve-track small{color:var(--fg-2);line-height:1.35}.curve-track .shared-box{border-color:var(--success);background:var(--success-bg)}.curve-track>span{color:var(--fg-muted)}.curve-lab svg text{font-family:system-ui,sans-serif}
+@media(max-width:46rem){.curve-layout{grid-template-columns:1fr}.curve-actions{order:0}.curve-figure{max-width:32rem;width:100%;box-sizing:border-box;justify-self:center}.curve-tracks{gap:1rem}}@media(max-width:29rem){.curve-people{grid-template-columns:1fr;gap:.65rem}.curve-track{gap:.2rem}.curve-track>div{padding:.45rem .25rem}.curve-track strong{font-size:.85rem}.curve-track small{font-size:.73rem}.curve-track>span{font-size:.75rem}}
+</style></head>
+<body><main class="math-page"><a class="skip" href="#lesson">Skip to the experiment</a>
+<nav class="math-top" aria-label="Cryptography workshop"><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">Cryptography workshop</a><details class="math-map"><summary>All eight math lessons</summary><ol><li><a href="cipher-wheel.html">Cipher Wheel</a> · Before computers</li><li><a href="shared-secret-clock.html">Shared Secret Clock</a> · 1976 · Diffie–Hellman</li><li><a href="des-halves.html">DES Halves</a> · 1977 · DES standard</li><li><a href="rsa-clock.html">RSA Clock</a> · 1977–78 · RSA</li><li><strong aria-current="page">Curve Steps</strong> · 1985 · Elliptic curves proposed</li><li><a href="aes-mosaic.html">AES Mosaic</a> · 2001 · AES standard</li><li><a href="chacha-mixer.html">ChaCha Mixer</a> · 2015 · ChaCha20-Poly1305 IETF profile</li><li><a href="lattice-rounding.html">Lattice Rounding</a> · 2024 · NIST post-quantum standards</li></ol></details></nav>
+<header class="math-head"><p class="math-kicker">5 / 8 &nbsp; · &nbsp; 1985 · Elliptic curves proposed</p><h1 class="t-tool-title">Curve <mark>Steps</mark></h1><p class="math-intro">Add dots on a tiny curve, then send just enough information for two people to meet at the same point.</p></header>
+<div class="math-status" id="lesson-status" role="status">Try “Add G once” to see one addition move across the board.</div>
+<noscript>Enable JavaScript to use the interactive controls.</noscript>
+<div class="math-lesson" id="lesson"><section class="panel curve-lab" aria-labelledby="walk-title">
+  <div class="curve-heading"><div><h2 id="walk-title">Find the next dot</h2><p>A point is an address with two numbers. Each step adds the same starting point, G. The addition rule can land you on the other side of the board.</p></div></div>
+  <div class="curve-layout">
+    <figure class="curve-figure">
+      <svg id="point-board" viewBox="0 0 400 368" role="img" aria-labelledby="board-name board-desc">
+        <title id="board-name">The points on a small elliptic curve</title><desc id="board-desc"></desc>
+        <g id="board-base"></g><g id="board-overlay"></g>
+      </svg>
+      <figcaption>Read each address across first, then up. The larger gray dots mark curve points. Small blue dots trace the addition line when it is shown.</figcaption>
+    </figure>
+    <div class="curve-actions">
+      <label for="step-count">Times you have added G <output id="steps-out" for="step-count">2</output></label>
+      <input type="range" id="step-count" min="0" max="19" value="2">
+      <div class="curve-buttons"><button type="button" class="primary" id="add-point">Add G once</button><button type="button" id="last-point">Try the last step</button></div>
+      <dl class="curve-points">
+        <div><dt><span class="key-shape start" aria-hidden="true"></span>Starting point G</dt><dd>(5, 1)</dd></div>
+        <div><dt><span class="key-shape current" aria-hidden="true"></span>Your current point</dt><dd id="current-point"></dd></div>
+        <div><dt><span class="key-shape next" aria-hidden="true"></span>After adding G</dt><dd id="next-point"></dd></div>
+      </dl>
+      <p id="step-story" class="curve-story" aria-live="polite"></p>
+      <label class="curve-check"><input type="checkbox" id="show-line" checked> Show the addition rule on the board</label>
+    </div>
+  </div>
+  <details><summary>How do those dots add?</summary>
+    <p>The board wraps after 16 on either axis. For example, 18 lands on 1. The curve keeps the points where <strong>y²</strong> and <strong>x³ + 2x + 2</strong> land on the same number after wrapping. For G, those totals are 1 and 137. Both leave 1 when divided by 17.</p>
+    <p id="line-explanation"></p><p>The extra point, ∞, acts like zero for addition. It has no square on this board.</p>
+  </details>
+</section>
+<section class="panel curve-lab" aria-labelledby="exchange-title">
+  <h2 id="exchange-title">Meet at a point without sending it</h2>
+  <p>Alice and Bob each choose a private step count. They send each other the point they reached, then use their own count again on the point they received.</p>
+  <div class="curve-people">
+    <div class="curve-person"><label for="alice-steps">Alice’s private steps <output id="alice-count" for="alice-steps">3</output></label><input id="alice-steps" type="range" min="1" max="18" value="3"></div>
+    <div class="curve-person"><label for="bob-steps">Bob’s private steps <output id="bob-count" for="bob-steps">7</output></label><input id="bob-steps" type="range" min="1" max="18" value="7"></div>
+  </div>
+  <div class="curve-tracks" aria-live="polite">
+    <div class="curve-track"><div><small>Bob sends Alice</small><strong id="bob-public"></strong></div><span aria-hidden="true">→</span><div><small>Alice adds that point</small><strong id="alice-action"></strong></div><span aria-hidden="true">→</span><div class="shared-box"><small>Alice gets</small><strong id="alice-shared"></strong></div></div>
+    <div class="curve-track"><div><small>Alice sends Bob</small><strong id="alice-public"></strong></div><span aria-hidden="true">→</span><div><small>Bob adds that point</small><strong id="bob-action"></strong></div><span aria-hidden="true">→</span><div class="shared-box"><small>Bob gets</small><strong id="bob-shared"></strong></div></div>
+  </div>
+  <p id="exchange-result" class="curve-story"></p>
+  <p>On this board you could count every step to recover a private number. Real elliptic-curve Diffie–Hellman (ECDH) uses a much larger group. A protocol authenticates the exchange and derives encryption keys from the shared result.</p>
+</section>
+<section class="panel curve-lab"><h2>Where the real standards fit</h2><p>ECDH establishes a shared secret. ECDSA uses curve arithmetic for another job. A signer uses a private key to sign data, and a reader checks the signature with a public key. This lesson computes exact results on its tiny curve. It runs neither production protocol.</p>
+<p><a href="key-agreement.html">Try real browser key agreement</a> · <a href="https://www.rfc-editor.org/info/rfc6090/">Elliptic-curve arithmetic, RFC 6090</a> · <a href="https://csrc.nist.gov/pubs/sp/800/56/a/r3/final">NIST key establishment</a> · <a href="https://csrc.nist.gov/pubs/fips/186-5/final">NIST digital signatures</a></p></section>
+</div>
+<footer class="math-foot"><p><strong>Curve Steps</strong> · Part of the visual cryptography workshop for <a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">When an encryption upgrade means opening the cabinet</a>.</p><nav class="turns" aria-label="Previous and next lessons"><a href="rsa-clock.html">← RSA Clock</a><a href="aes-mosaic.html">Next · AES Mosaic →</a></nav></footer>
+</main><script>(() => {
+  'use strict';
+  const field = 17;
+  const basePoint = [5, 1];
+  const identity = null;
+  const byId = id => document.getElementById(id);
+  const wrap = n => ((n % field) + field) % field;
+  const pointName = p => p ? '(' + p.join(', ') + ')' : '∞';
+  const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+
+  function inverse(n) {
+    for (let candidate = 1; candidate < field; candidate++) {
+      if (wrap(n * candidate) === 1) return candidate;
+    }
+    throw new Error('A zero divisor has no inverse in this field.');
+  }
+  function add(p, q) {
+    if (p === identity) return {point: q, rule: 'identity'};
+    if (q === identity) return {point: p, rule: 'identity'};
+    const [x, y] = p;
+    if (x === q[0] && wrap(y + q[1]) === 0) return {point: identity, rule: 'vertical'};
+    const doubled = same(p, q);
+    const slope = doubled ? wrap((3*x*x + 2) * inverse(2*y)) : wrap((q[1] - y) * inverse(q[0] - x));
+    const nextX = wrap(slope*slope - x - q[0]);
+    const nextY = wrap(slope * (x - nextX) - y);
+    return {point: [nextX, nextY], rule: doubled ? 'tangent' : 'chord', slope, intercept: wrap(y - slope*x)};
+  }
+  function multiply(times, point) {
+    let result = identity;
+    for (let step = 0; step < times; step++) result = add(result, point).point;
+    return result;
+  }
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  function shape(parent, tag, attributes, text) {
+    const node = document.createElementNS(svgNS, tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    if (text !== undefined) node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+  const left = 43, bottom = 316, spacing = 17;
+  const xPos = x => left + spacing*x;
+  const yPos = y => bottom - spacing*y;
+  const colors = {blue:'var(--plt-blue-300)', copper:'var(--copper)', green:'var(--success)'};
+  function drawBoard() {
+    const group = byId('board-base');
+    for (let i = 0; i < field; i++) {
+      shape(group, 'line', {x1:xPos(i), x2:xPos(i), y1:yPos(0), y2:yPos(16), stroke:'var(--rule-soft)'});
+      shape(group, 'line', {x1:xPos(0), x2:xPos(16), y1:yPos(i), y2:yPos(i), stroke:'var(--rule-soft)'});
+      if (i % 4 === 0) {
+        shape(group, 'text', {x:xPos(i), y:bottom+19, 'text-anchor':'middle', fill:'var(--fg-2)', 'font-size':11}, i);
+        shape(group, 'text', {x:left-10, y:yPos(i)+4, 'text-anchor':'end', fill:'var(--fg-2)', 'font-size':11}, i);
+      }
+    }
+    shape(group, 'text', {x:xPos(8), y:bottom+37, 'text-anchor':'middle', fill:'var(--fg-2)', 'font-size':13}, 'Across · x');
+    shape(group, 'text', {x:left, y:yPos(16)-17, fill:'var(--fg-2)', 'font-size':13}, 'Up · y');
+    for (let x = 0; x < field; x++) {
+      for (let y = 0; y < field; y++) {
+        if (wrap(y*y) === wrap(x*x*x + 2*x + 2)) {
+          shape(group, 'circle', {cx:xPos(x),cy:yPos(y),r:3.8,fill:'var(--fg-2)'});
+        }
+      }
+    }
+    shape(group, 'rect', {x:332,y:156,width:46,height:49,rx:7,fill:'var(--bg-raised)',stroke:'var(--rule)'});
+    shape(group, 'text', {x:355,y:188,'text-anchor':'middle','font-size':23,fill:'var(--fg)'}, '∞');
+  }
+  function mark(group, point, kind) {
+    const [x, y] = point ? [xPos(point[0]),yPos(point[1])] : [355,180];
+    if (kind === 'start') {
+      shape(group,'path',{d:'M '+x+' '+(y-5)+' l 5 5 -5 5 -5 -5 z',fill:colors.blue});
+    } else if (kind === 'current') {
+      shape(group,'circle',{cx:x,cy:y,r:9,fill:'none',stroke:colors.copper,'stroke-width':2.6});
+    } else {
+      shape(group,'rect',{x:x-6,y:y-6,width:12,height:12,rx:1,fill:'none',stroke:colors.green,'stroke-width':2.6});
+    }
+  }
+  function renderWalk() {
+    const n = Number(byId('step-count').value);
+    const current = multiply(n, basePoint);
+    const addition = add(current, basePoint);
+    const target = addition.point;
+    const group = byId('board-overlay');
+    group.replaceChildren();
+    const showRule = byId('show-line').checked;
+    if (showRule && addition.rule === 'vertical') {
+      shape(group,'line',{x1:xPos(current[0]),x2:xPos(current[0]),y1:yPos(0),y2:yPos(16),stroke:colors.blue,'stroke-dasharray':'3 4'});
+    } else if (showRule && addition.slope !== undefined) {
+      for (let x = 0; x < field; x++) {
+        const y = wrap(addition.slope*x + addition.intercept);
+        shape(group,'circle',{cx:xPos(x),cy:yPos(y),r:2.2,fill:colors.blue});
+      }
+      const thirdY = wrap(-target[1]);
+      shape(group,'line',{x1:xPos(target[0]),x2:xPos(target[0]),y1:yPos(thirdY),y2:yPos(target[1]),stroke:colors.green,'stroke-dasharray':'2 4'});
+      shape(group,'circle',{cx:xPos(target[0]),cy:yPos(thirdY),r:6.4,fill:'none',stroke:colors.blue,'stroke-dasharray':'2 2','stroke-width':1.5});
+    }
+    mark(group, basePoint, 'start');
+    mark(group, current, 'current');
+    mark(group, target, 'next');
+    byId('steps-out').textContent = n;
+    byId('current-point').textContent = pointName(current);
+    byId('next-point').textContent = pointName(target);
+    byId('board-desc').textContent = 'A 17 by 17 coordinate board. G is (5, 1). Your current point is '+pointName(current)+'. Adding G reaches '+pointName(target)+'.';
+    let story, explanation;
+    if (addition.rule === 'identity') {
+      story = n === 0 ? 'Before the first step, your position is ∞. Adding G takes you to (5, 1).' : 'After 19 steps you are back at ∞. Adding G starts the very same cycle again.';
+      explanation = 'Starting at ∞ and adding any point gives you that point. No line calculation is needed.';
+    } else if (addition.rule === 'vertical') {
+      story = 'Your dot and G sit directly above one another. Their heights add to 17, which wraps to zero. Their sum is ∞.';
+      explanation = 'The vertical line meets the curve at these opposite points and at the point at infinity. On this board the 19th addition brings you back to the start.';
+    } else {
+      const third = [target[0], wrap(-target[1])];
+      const samePlace = same(third, current) || same(third, basePoint);
+      story = 'The '+(addition.rule === 'tangent' ? 'tangent at G' : 'line through your dot and G')+' meets the curve again at '+pointName(third)+'. Flip that dot’s height around zero to land on '+pointName(target)+'.';
+      explanation = 'Turn on the overlay. The little blue dots form a wrapping line. One move right adds '+addition.slope+' to the height, wrapping after 16. '+(addition.rule === 'tangent' ? 'Using G twice calls for the tangent, a line whose slope is calculated from the curve at G. ' : '')+'The dashed ring marks the third intersection. '+(samePlace ? 'Here one point counts twice. ' : '')+'Keeping its x coordinate and changing y to its opposite gives the sum. For this step, '+third[1]+' and '+target[1]+' add to 17.';
+    }
+    byId('line-explanation').textContent = explanation;
+    byId('step-story').textContent = story;
+  }
+  function renderExchange() {
+    const alice = Number(byId('alice-steps').value);
+    const bob = Number(byId('bob-steps').value);
+    const aPub = multiply(alice, basePoint), bPub = multiply(bob, basePoint);
+    byId('alice-count').textContent = alice;
+    byId('bob-count').textContent = bob;
+    byId('alice-public').textContent = pointName(aPub);
+    byId('bob-public').textContent = pointName(bPub);
+    byId('alice-action').textContent = alice + (alice === 1 ? ' time' : ' times');
+    byId('bob-action').textContent = bob + (bob === 1 ? ' time' : ' times');
+    byId('alice-shared').textContent = pointName(multiply(alice,bPub));
+    byId('bob-shared').textContent = pointName(multiply(bob,aPub));
+    byId('exchange-result').textContent = alice+' groups of '+bob+' steps and '+bob+' groups of '+alice+' steps both give '+(alice*bob)+' steps from ∞. Each full group of 19 returns to ∞. Both routes end at '+pointName(multiply(alice,bPub))+'.';
+  }
+  byId('step-count').addEventListener('input', renderWalk);
+  byId('show-line').addEventListener('change', renderWalk);
+  byId('last-point').addEventListener('click', () => { byId('step-count').value = 18; renderWalk(); });
+  byId('add-point').addEventListener('click', () => {
+    const current = Number(byId('step-count').value);
+    byId('step-count').value = current === 19 ? 1 : current + 1;
+    renderWalk();
+  });
+  for (const id of ['alice-steps','bob-steps']) byId(id).addEventListener('input', renderExchange);
+  drawBoard();
+  renderWalk();
+  renderExchange();
+})();
+</script></body></html>

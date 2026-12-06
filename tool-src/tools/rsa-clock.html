@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RSA Clock · Ted’s Tools</title><meta name="description" content="Send a number around a clock with a public key. Watch a different key bring it home.">
+<link rel="canonical" href="https://tools.tedt.org/rsa-clock.html">
+<style>/* ============================================================
+   Ted's Tools — colors_and_type.css
+   The canonical token file. Import this in any artifact:
+       <link rel="stylesheet" href="colors_and_type.css">
+   Use the CSS vars below — never hardcode hex or px.
+
+   Primary mode: DARK. Light mode is provided but Ted's Tools
+   ship dark-first because the audience is developers in a
+   terminal-adjacent context.
+   ============================================================ */
+
+/* ---- Webfonts -------------------------------------------------
+   Inter Tight (display), Inter (body), JetBrains Mono (code/UI).
+   Loaded from Google Fonts CDN; offline notes in /fonts/README.md.
+   ----------------------------------------------------------- */
+
+/* ===============================================================
+   1. PALETTE — raw colors. Reference these only from the semantic
+      layer below.
+   =============================================================== */
+:root {
+  /* Dark-mode surfaces — a hair warmer than GitHub's #0d1117. */
+  --plt-bg-900:    #0c0f14;   /* page background, deepest */
+  --plt-bg-800:    #11151b;   /* sunken / textarea */
+  --plt-bg-700:    #161b22;   /* default panel surface */
+  --plt-bg-600:    #1c222b;   /* panel hover / raised */
+  --plt-bg-500:    #232a35;   /* even higher elevation, modal */
+  --plt-bg-mark:   #2c333a;   /* title-highlight box (the brand move) */
+
+  --plt-line-700:  #21262d;   /* faint divider */
+  --plt-line-600:  #30363d;   /* default 1px panel border */
+  --plt-line-500:  #484f58;   /* heavy / focus rule */
+
+  --plt-fg-50:     #f4f6f8;   /* highest contrast text */
+  --plt-fg-100:    #e6edf3;   /* primary text */
+  --plt-fg-200:    #b1bac4;   /* secondary text */
+  --plt-fg-300:    #7d8590;   /* muted helper text */
+  --plt-fg-400:    #6e7681;   /* placeholder, disabled label */
+  --plt-fg-500:    #484f58;   /* lowest readable / icon ghost */
+
+  /* Light-mode surfaces — same hues, inverted lightness. */
+  --plt-paper-50:  #ffffff;
+  --plt-paper-100: #f6f8fa;   /* light page bg */
+  --plt-paper-200: #eaeef2;
+  --plt-paper-300: #d0d7de;
+  --plt-paper-400: #afb8c1;
+
+  /* Blue — primary action (Render, Analyze, Pick Script). */
+  --plt-blue-700:  #1158c7;
+  --plt-blue-600:  #1f6feb;   /* primary button bg */
+  --plt-blue-500:  #388bfd;   /* hover */
+  --plt-blue-300:  #79b8ff;
+  --plt-blue-100:  rgba(31, 111, 235, 0.15);
+
+  /* Copper — secondary action, status-ready bullet, About footer. */
+  --plt-copper-700: #c25a1e;
+  --plt-copper-600: #f0883e;   /* default copper accent */
+  --plt-copper-500: #ff9b51;   /* hover */
+  --plt-copper-100: rgba(240, 136, 62, 0.14);
+  --plt-copper-bg-deep: #2a1408;   /* status banner ground (dark) */
+  --plt-copper-bg-mid:  #391d09;
+  --plt-copper-border:  #5c2d10;
+
+  /* Status hues — moss/mustard/clay, dark-mode tuned. */
+  --plt-moss-600:    #3fb950;   /* success fg on banner */
+  --plt-moss-bg:     #0d2818;
+  --plt-moss-border: #1f5436;
+
+  --plt-mustard-600: #d29922;
+  --plt-mustard-bg:  #2c2410;
+  --plt-mustard-border: #614a1e;
+
+  --plt-clay-600:    #f85149;
+  --plt-clay-bg:     #2e1112;
+  --plt-clay-border: #67272a;
+}
+
+/* ===============================================================
+   2. SEMANTIC TOKENS — dark mode (default).
+   =============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surface */
+  --bg:           var(--plt-bg-900);
+  --bg-sunken:    var(--plt-bg-800);
+  --bg-raised:   var(--plt-bg-700);
+  --bg-card:     var(--plt-bg-700);
+  --bg-inset:    var(--plt-bg-800);
+  --bg-hover:    var(--plt-bg-600);
+  --bg-modal:    var(--plt-bg-500);
+  --bg-overlay:  rgba(0, 0, 0, 0.6);
+  --bg-mark:     var(--plt-bg-mark);     /* the title highlight box */
+
+  /* Foreground */
+  --fg:           var(--plt-fg-100);
+  --fg-strong:    var(--plt-fg-50);
+  --fg-2:         var(--plt-fg-200);
+  --fg-muted:     var(--plt-fg-300);
+  --fg-placeholder: var(--plt-fg-400);
+  --fg-ghost:     var(--plt-fg-500);
+  --fg-on-accent: #ffffff;   /* text on blue button */
+  --fg-on-copper: #1a0c04;   /* text on filled copper (rare) */
+
+  /* Lines */
+  --rule:        var(--plt-line-600);
+  --rule-soft:   var(--plt-line-700);
+  --rule-strong: var(--plt-line-500);
+
+  /* Action — blue is primary, copper is secondary. */
+  --accent:        var(--plt-blue-600);
+  --accent-hover:  var(--plt-blue-500);
+  --accent-active: var(--plt-blue-700);
+  --accent-tint:   var(--plt-blue-100);
+
+  --copper:        var(--plt-copper-600);
+  --copper-hover:  var(--plt-copper-500);
+  --copper-tint:   var(--plt-copper-100);
+
+  --link:          var(--plt-blue-300);
+  --link-hover:    var(--plt-blue-500);
+
+  /* Status colors */
+  --success:        var(--plt-moss-600);
+  --success-bg:     var(--plt-moss-bg);
+  --success-border: var(--plt-moss-border);
+
+  --warn:           var(--plt-mustard-600);
+  --warn-bg:        var(--plt-mustard-bg);
+  --warn-border:    var(--plt-mustard-border);
+
+  --error:          var(--plt-clay-600);
+  --error-bg:       var(--plt-clay-bg);
+  --error-border:   var(--plt-clay-border);
+
+  /* Status-ready uses copper (this is the Ted's Tools default
+     "Ready — …" banner across every tool). */
+  --ready:          var(--plt-copper-600);
+  --ready-bg:       var(--plt-copper-bg-deep);
+  --ready-border:   var(--plt-copper-border);
+
+  /* Selection */
+  --selection-bg: rgba(31, 111, 235, 0.35);
+  --selection-fg: var(--plt-fg-50);
+
+  /* ----------- Type families ----------- */
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'IBM Plex Mono', 'Menlo', monospace;
+
+  /* ----------- Type scale ----------- */
+  --fs-display:   42px;   /* tool title — "QR Builder" */
+  --fs-h1:        32px;
+  --fs-h2:        22px;
+  --fs-h3:        17px;   /* panel headers — "Options" */
+  --fs-h4:        14px;
+  --fs-body:      14px;   /* default UI text */
+  --fs-body-lg:   15px;   /* longer-form running text */
+  --fs-small:     13px;
+  --fs-micro:     12px;
+  --fs-eyebrow:   11px;
+
+  /* ----------- Line heights ----------- */
+  --lh-tight:     1.15;
+  --lh-snug:      1.3;
+  --lh-normal:    1.5;
+  --lh-loose:     1.65;
+
+  /* ----------- Letter spacing ----------- */
+  --tracking-tight:    -0.02em;   /* display + h1 */
+  --tracking-normal:   -0.01em;   /* h2/h3 */
+  --tracking-body:     0;
+  --tracking-wide:     0.04em;
+  --tracking-eyebrow:  0.08em;
+
+  /* ----------- Weights ----------- */
+  --fw-regular:   400;
+  --fw-medium:    500;
+  --fw-semibold:  600;
+  --fw-bold:      700;
+  --fw-black:     800;
+
+  /* ----------- Spacing scale (4-pt) ----------- */
+  --s-0:    0;
+  --s-1:    4px;
+  --s-2:    8px;
+  --s-3:    12px;
+  --s-4:    16px;
+  --s-5:    20px;
+  --s-6:    24px;
+  --s-7:    32px;
+  --s-8:    48px;
+  --s-9:    64px;
+
+  /* ----------- Radii — slightly softer than I previously set. ----------- */
+  --r-0:   0;
+  --r-1:   4px;      /* small chips, kbd */
+  --r-2:   6px;      /* buttons, inputs */
+  --r-3:   8px;      /* panels, cards (default) */
+  --r-4:   12px;     /* large surfaces / modal */
+  --r-pill: 999px;   /* segment / category pill */
+
+  /* ----------- Borders ----------- */
+  --bw-1:  1px;
+  --bw-2:  2px;
+  --border:        var(--bw-1) solid var(--rule);
+  --border-soft:   var(--bw-1) solid var(--rule-soft);
+  --border-strong: var(--bw-1) solid var(--rule-strong);
+
+  /* ----------- Shadows — soft and short for dark mode. ----------- */
+  --shadow-0:     none;
+  --shadow-1:     0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-2:     0 1px 0 rgba(0, 0, 0, 0.3),
+                  0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3:     0 2px 0 rgba(0, 0, 0, 0.3),
+                  0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.35);
+
+  /* ----------- Motion ----------- */
+  --ease-out:    cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in:     cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-stand:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-normal:  180ms;
+  --dur-slow:    280ms;
+
+  /* ----------- Layout ----------- */
+  --content-max:    72ch;
+  --tool-max:       1280px;
+  --gutter:         var(--s-6);
+  --safe-padding:   var(--s-7);
+
+  /* z stack */
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sticky:  100;
+  --z-overlay: 1000;
+  --z-modal:   1100;
+  --z-toast:   1200;
+}
+
+/* ===============================================================
+   3. LIGHT MODE — provided for parity; not the default.
+      Activate explicitly with <html data-theme="light">.
+   =============================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg:          var(--plt-paper-100);
+  --bg-sunken:   var(--plt-paper-200);
+  --bg-raised:   var(--plt-paper-50);
+  --bg-card:     var(--plt-paper-50);
+  --bg-inset:    var(--plt-paper-100);
+  --bg-hover:    var(--plt-paper-200);
+  --bg-modal:    var(--plt-paper-50);
+  --bg-overlay:  rgba(15, 18, 22, 0.55);
+  --bg-mark:     #ebe5d4;
+
+  --fg:           #1f2328;
+  --fg-strong:    #0d1117;
+  --fg-2:         #4a5159;
+  --fg-muted:     #59636e;
+  --fg-placeholder: #8c959f;
+  --fg-ghost:     #afb8c1;
+  --fg-on-accent: #ffffff;
+  --fg-on-copper: #ffffff;
+
+  --rule:        var(--plt-paper-300);
+  --rule-soft:   var(--plt-paper-200);
+  --rule-strong: var(--plt-paper-400);
+
+  --link:        #0969da;
+  --link-hover:  #0550ae;
+
+  --ready:        #c25a1e;
+  --ready-bg:     #fff1e5;
+  --ready-border: #ffd6b3;
+
+  --success-bg:    #dafbe1;
+  --success-border:#b4f1c3;
+  --success:       #1a7f37;
+
+  --warn-bg:    #fff8c5;
+  --warn-border:#eac54f;
+  --warn:       #9a6700;
+
+  --error-bg:    #ffebe9;
+  --error-border:#ffc1ba;
+  --error:       #cf222e;
+
+  --selection-bg: rgba(31, 111, 235, 0.20);
+  --selection-fg: #0d1117;
+
+  --shadow-1: 0 1px 0 rgba(31, 35, 40, 0.04);
+  --shadow-2: 0 1px 0 rgba(31, 35, 40, 0.04),
+              0 4px 12px -2px rgba(31, 35, 40, 0.08);
+  --shadow-3: 0 2px 0 rgba(31, 35, 40, 0.04),
+              0 12px 28px -6px rgba(31, 35, 40, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.30);
+}
+
+/* ===============================================================
+   4. RESET — just enough.
+   =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+  font-feature-settings: 'cv11', 'ss01', 'kern';   /* Inter niceties */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--selection-bg); color: var(--selection-fg); }
+
+/* ===============================================================
+   5. SEMANTIC TYPE — element-level defaults.
+   =============================================================== */
+.t-display, .display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+}
+
+/* Title with the selection-highlight word — the signature pattern.
+   Mark up like:  <h1 class="t-tool-title">QR <mark>Builder</mark> —
+                  <span class="t-tool-sub">QR Code Generator</span></h1>   */
+.t-tool-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.t-tool-title mark {
+  background: var(--bg-mark);
+  color: var(--fg-strong);
+  padding: 0 0.08em;
+  border-radius: 4px;
+  margin: 0 0.02em;
+}
+.t-tool-sub {
+  font-weight: var(--fw-medium);
+  color: var(--fg-muted);
+  margin-left: 0.3em;
+}
+
+h1, .t-h1 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0 0 var(--s-5) 0;
+}
+h2, .t-h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-normal);
+  color: var(--fg-strong);
+  margin: var(--s-7) 0 var(--s-3) 0;
+}
+h3, .t-h3 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+h4, .t-h4 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-5) 0 var(--s-2) 0;
+}
+
+.t-eyebrow {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-eyebrow);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--fg-muted);
+}
+
+p, .t-body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
+  color: var(--fg);
+  margin: 0 0 var(--s-4) 0;
+  max-width: var(--content-max);
+}
+.t-small, small  { font-size: var(--fs-small); line-height: var(--lh-normal); color: var(--fg-2); }
+.t-micro         { font-family: var(--font-body); font-size: var(--fs-micro); color: var(--fg-muted); }
+.t-mono          { font-family: var(--font-mono); }
+.t-muted         { color: var(--fg-muted); }
+
+code, .t-code, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-inset);
+  padding: 0.08em 0.36em;
+  border: var(--bw-1) solid var(--rule-soft);
+  border-radius: var(--r-1);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: var(--fw-medium);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  border: var(--bw-1) solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  padding: 0.12em 0.48em;
+  display: inline-block;
+}
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: var(--lh-normal);
+  background: var(--bg-inset);
+  border: var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  overflow-x: auto;
+  color: var(--fg);
+}
+pre code { background: none; border: 0; padding: 0; }
+
+a, .t-link {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+a:hover { color: var(--link-hover); border-bottom-color: currentColor; }
+
+hr {
+  border: 0;
+  border-top: var(--border-soft);
+  margin: var(--s-6) 0;
+}
+
+/* Tool tagline that sits under the title (e.g.
+   "Paste text or a URL, and get a clean QR code. Press ⌘+Enter to render.") */
+.t-tagline {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  margin: var(--s-2) 0 var(--s-5) 0;
+  line-height: var(--lh-normal);
+}
+.t-tagline kbd { vertical-align: baseline; }
+
+/* About-footer paragraph. Bold-prefix the tool name. */
+.t-about {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--ready);
+  line-height: var(--lh-normal);
+}
+.t-about strong { color: var(--ready); font-weight: var(--fw-bold); }
+
+/* ===============================================================
+   6. LOCAL @font-face FALLBACK — see /fonts/README.md.
+   =============================================================== */
+/*
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterVariable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterTight-Variable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display: swap; }
+*/
+
+*{box-sizing:border-box}
+html{scroll-padding-block-start:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.55}
+.math-page{max-width:72rem;margin:0 auto;padding:0 clamp(1rem,4vw,3.5rem) 3rem;min-width:0}
+.math-page a{color:var(--plt-blue-300);text-decoration-thickness:.08em;text-underline-offset:.18em}
+.math-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;border-bottom:1px solid var(--rule);padding:1rem 0}
+.math-top a{font-weight:650}.math-head{padding:1.5rem 0 1.15rem}.math-kicker{color:var(--copper);font:600 .79rem/1.4 var(--font-mono);margin:0 0 .55rem}
+.math-head .t-tool-title{font-size:clamp(2.3rem,5vw,4rem);letter-spacing:-.055em;line-height:1.05;margin:0}
+.math-head p.math-intro{font-size:clamp(1rem,1.8vw,1.23rem);line-height:1.5;color:var(--fg-2);max-width:63ch;margin:.75rem 0 0}
+.math-status{padding:.65rem 1rem;border-left:.2rem solid var(--copper);color:var(--fg);background:var(--bg-card);margin:0 0 1rem}
+.math-lesson{min-width:0;font-size:1rem}.math-lesson>*{min-width:0}.math-lesson h2{font-family:var(--font-display);font-size:clamp(1.22rem,2.4vw,1.6rem);line-height:1.2;margin:0 0 .7rem}.math-lesson h3{font-family:var(--font-display);line-height:1.3}
+.math-lesson .panel{min-width:0;background:var(--bg-card);border:1px solid var(--rule);border-radius:var(--r-3);padding:clamp(.85rem,2vw,1.4rem);margin:0 0 1rem}
+.math-lesson .layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.math-lesson .controls{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem}
+.math-page button,.math-page select,.math-page input:not([type=range]):not([type=checkbox]):not([type=radio]){font:inherit;max-width:100%;border:1px solid var(--rule-strong);background:var(--bg-inset);color:var(--fg);border-radius:var(--r-2);padding:.46rem .65rem}
+.math-page button,.math-page select{cursor:pointer}.math-page button:hover:not(:disabled){border-color:var(--copper)}.math-page button:disabled{opacity:.6;cursor:default}
+.math-page .primary{background:var(--accent);color:var(--fg-on-accent);border-color:var(--accent)}.math-page :focus-visible{outline:3px solid var(--plt-blue-300);outline-offset:3px}
+.math-page input[type=range]{accent-color:var(--accent);max-width:100%}.math-page summary{cursor:pointer}.math-lesson .muted{color:var(--fg-2)}
+.math-foot{padding:1rem;border:1px solid var(--ready-border);background:var(--ready-bg);border-radius:var(--r-3);margin-top:1.5rem;color:var(--fg)}
+.math-foot p{margin:0}.math-foot .turns{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--ready-border);margin-top:.85rem;padding-top:.85rem}
+.math-map{font-size:.94rem}.math-map summary{color:var(--fg-2);text-decoration:underline;text-underline-offset:.18em}.math-map ol{padding-left:1.5rem}.math-map li{padding:.2rem 0}.math-map [aria-current]{color:var(--copper)}
+.math-page .skip{position:absolute;left:-10000px}.math-page .skip:focus{position:static}
+@media(max-width:43rem){.math-lesson .layout{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.math-page *, .math-page *:before,.math-page *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.rc-work{--rc-blue:var(--plt-blue-300);--rc-coin:var(--copper)}.rc-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(14rem,.8fr);gap:1rem}
+.rc-visual,.rc-settings,.rc-notes,.rc-journey{padding:clamp(.85rem,2vw,1.4rem)}.rc-top{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;flex-wrap:wrap}.rc-top>span,.rc-settings p,.rc-sources{font-size:.9rem;color:var(--fg-2)}.rc-top strong{color:var(--rc-blue)}.rc-visual[data-trip="private"] .rc-top strong{color:var(--rc-coin)}
+#rc-dial{display:block;width:min(100%,25rem);margin:0 auto}.rc-track{fill:var(--bg-inset);stroke:var(--rule-strong);stroke-width:1}.rc-tick{fill:var(--fg-muted)}.rc-usable{fill:var(--rc-blue)}.rc-route{fill:none;stroke:var(--rc-blue);stroke-width:1.8}.rc-visual[data-trip="private"] .rc-route{stroke:var(--rc-coin)}.rc-visual[data-trip="private"] .rc-usable{fill:var(--rc-coin)}.rc-now{fill:var(--bg);stroke:var(--fg);stroke-width:3}.rc-label,.rc-note,.rc-current{text-anchor:middle;font-family:var(--font-mono,monospace);fill:var(--fg-2)}.rc-label{font-size:11px;dominant-baseline:middle}.rc-note{font-size:12px}.rc-current{font-size:46px;font-weight:750;fill:var(--fg)}.rc-island{fill:var(--bg-card);stroke:var(--rule)}
+.rc-description,.rc-journey p{line-height:1.5;margin:.35rem 0 .8rem;min-height:3em}.rc-actions{display:flex;flex-wrap:wrap;gap:.5rem}.rc-settings{display:flex;flex-direction:column;align-items:stretch;gap:.6rem}.rc-settings label{display:flex;justify-content:space-between;align-items:baseline;gap:.3rem;font-weight:650}.rc-settings select,.rc-settings input{max-width:100%;min-width:0;width:100%}.rc-settings input[type="range"]{padding:0;accent-color:var(--rc-blue)}.rc-settings p{margin:.1rem 0 .45rem;line-height:1.5}.rc-settings output{color:var(--rc-blue);font-family:var(--font-mono,monospace)}
+#rc-array{display:grid;grid-template-columns:repeat(var(--columns,11),1fr);gap:.18rem;max-width:13.2rem}#rc-array i{aspect-ratio:1;background:var(--plt-blue-100);border:1px solid var(--rc-blue);border-radius:20%}
+.rc-keys{display:grid;gap:.55rem}.rc-keys>div{display:grid;gap:.2rem;border-left:3px solid var(--rc-blue);padding-left:.7rem}.rc-keys>div:nth-child(2){border-color:var(--rc-coin)}.rc-keys span,.rc-stations span{color:var(--fg-2);font-size:.82rem}.rc-keys strong{font:600 .93rem var(--font-mono,monospace)}
+.rc-journey,.rc-notes{margin-top:1rem}.rc-journey h2{margin:.15rem 0 1rem}.rc-stations{display:grid;align-items:stretch;grid-template-columns:1fr auto 1fr auto 1fr;gap:.4rem}.rc-stations>div{min-width:0;border:1px solid var(--rule-strong);background:var(--bg-inset);border-radius:.4rem;padding:.5rem .7rem;display:grid;gap:.3rem}.rc-stations strong{font:700 1.8rem var(--font-mono,monospace)}.rc-stations i{align-self:center;color:var(--fg-muted);font-style:normal}.rc-journey p{min-height:0;margin:.8rem 0}.rc-notes p{line-height:1.6;max-width:76ch}.rc-notes summary{cursor:pointer}.rc-sources{margin:1rem 0}
+@media(max-width:43rem){.rc-layout{grid-template-columns:1fr}#rc-dial{max-width:20rem}.rc-stations{gap:.18rem}.rc-stations>div{padding:.4rem}.rc-stations span{font-size:.72rem}.rc-keys{grid-template-columns:1fr 1fr}}
+@media(max-width:28rem){.rc-keys{grid-template-columns:minmax(0,1fr)}}
+</style></head>
+<body><main class="math-page"><a class="skip" href="#lesson">Skip to the experiment</a>
+<nav class="math-top" aria-label="Cryptography workshop"><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">Cryptography workshop</a><details class="math-map"><summary>All eight math lessons</summary><ol><li><a href="cipher-wheel.html">Cipher Wheel</a> · Before computers</li><li><a href="shared-secret-clock.html">Shared Secret Clock</a> · 1976 · Diffie–Hellman</li><li><a href="des-halves.html">DES Halves</a> · 1977 · DES standard</li><li><strong aria-current="page">RSA Clock</strong> · 1977–78 · RSA</li><li><a href="curve-steps.html">Curve Steps</a> · 1985 · Elliptic curves proposed</li><li><a href="aes-mosaic.html">AES Mosaic</a> · 2001 · AES standard</li><li><a href="chacha-mixer.html">ChaCha Mixer</a> · 2015 · ChaCha20-Poly1305 IETF profile</li><li><a href="lattice-rounding.html">Lattice Rounding</a> · 2024 · NIST post-quantum standards</li></ol></details></nav>
+<header class="math-head"><p class="math-kicker">4 / 8 &nbsp; · &nbsp; 1977–78 · RSA</p><h1 class="t-tool-title">RSA <mark>Clock</mark></h1><p class="math-intro">Send a number around a clock with a public key. Watch a different key bring it home.</p></header>
+<div class="math-status" id="lesson-status" role="status">Start with 4. Try three multiplications with the public key and follow the dot.</div>
+<noscript>Enable JavaScript to use the interactive controls.</noscript>
+<div class="math-lesson" id="lesson"><section class="rc-work" aria-label="RSA number clock">
+  <div class="rc-layout">
+    <div class="rc-visual panel">
+      <div class="rc-top"><strong id="rc-mode-label">Public trip</strong><span id="rc-count"></span></div>
+      <svg id="rc-dial" viewBox="0 0 350 330" role="img" aria-labelledby="rc-clock-title"></svg>
+      <p id="rc-step-description" class="rc-description" aria-live="polite"></p>
+      <div class="rc-actions">
+        <button id="rc-step" class="primary" type="button">Multiply once</button>
+        <button id="rc-finish" type="button">Finish this trip</button>
+      </div>
+    </div>
+    <div class="rc-settings panel">
+      <label for="rc-pair">Pick the receiver’s two primes</label>
+      <select id="rc-pair">
+        <option value="3,11">3 × 11</option><option value="5,11">5 × 11</option>
+        <option value="7,11">7 × 11</option><option value="5,17">5 × 17</option>
+      </select>
+      <div id="rc-array" aria-hidden="true"></div>
+      <p id="rc-factor-caption"></p>
+      <label for="rc-message">Message number <output id="rc-message-value" for="rc-message">4</output></label>
+      <input id="rc-message" type="range" min="0" max="32" value="4" step="1">
+      <p>Choose any position on the dial. This example sends one number.</p>
+      <div class="rc-keys">
+        <div><span>Share the public key</span><strong id="rc-public"></strong></div>
+        <div><span>Keep the private key</span><strong id="rc-private"></strong></div>
+      </div>
+    </div>
+  </div>
+  <div class="rc-journey panel">
+    <h2>What crosses the room?</h2>
+    <div class="rc-stations">
+      <div><span>Sender’s number</span><strong id="rc-original"></strong></div><i aria-hidden="true">→</i>
+      <div><span>Sent number</span><strong id="rc-sealed"></strong></div><i aria-hidden="true">→</i>
+      <div><span>Receiver recovers</span><strong id="rc-opened"></strong></div>
+    </div>
+    <p id="rc-result" aria-live="polite"></p>
+    <button id="rc-switch" type="button" disabled>Start the private trip</button>
+  </div>
+  <details class="rc-notes panel"><summary>Why does the second trip bring the number back?</summary>
+    <p>A prime is a whole number greater than 1 divisible only by itself and 1. The receiver picks two different primes. Their product sets the number of positions on the dial.</p>
+    <p id="rc-cycle"></p>
+    <p>The exponent is a multiplication count. Start at 1, multiply by the message each time, and keep the remainder after each step. With the matching exponents, the private trip recovers each possible message on this dial.</p>
+    <p id="rc-formula"></p>
+  </details>
+  <details class="rc-notes panel"><summary>Where does real RSA differ?</summary>
+    <p>Rivest, Shamir and Adleman published their paper in 1978. RSA lets anyone who has the public key encrypt for its owner. Only the owner should know the private key and the original primes. Both are visible here so you can follow the arithmetic.</p>
+    <p>These tiny keys are for learning. Raw RSA also maps the same input to the same output every time. RSA encryption schemes such as OAEP first encode a short message with fresh randomness before applying RSA with a suitably large key. Real implementations use faster methods to compute powers.</p>
+  </details>
+  <p class="rc-sources">Sources · <a href="https://people.csail.mit.edu/rivest/pubs/RSA78.pdf">The original RSA paper (1978)</a> · <a href="https://www.rfc-editor.org/rfc/rfc8017.html#section-7.1">RFC 8017, RSAES-OAEP</a></p>
+</section>
+</div>
+<footer class="math-foot"><p><strong>RSA Clock</strong> · Part of the visual cryptography workshop for <a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">When an encryption upgrade means opening the cabinet</a>.</p><nav class="turns" aria-label="Previous and next lessons"><a href="des-halves.html">← DES Halves</a><a href="curve-steps.html">Next · Curve Steps →</a></nav></footer>
+</main><script>(() => {
+  'use strict';
+  const byId = id => document.getElementById('rc-' + id);
+  const ns = 'http://www.w3.org/2000/svg';
+  let keys;
+  let message = 4;
+  let trip = 'public';
+  let visited = [1];
+  let sealed = null;
+  let recovered = null;
+  function gcd(a,b) {
+    while (b) [a,b]=[b,a%b];
+    return a;
+  }
+  function modelKeys(p,q) {
+    const cycle=(p-1)*(q-1)/gcd(p-1,q-1);
+    let e=3;
+    while(gcd(e,cycle)!==1)e+=2;
+    let d=1;
+    while(e*d%cycle!==1)d++;
+    return {p,q,n:p*q,cycle,e,d};
+  }
+  function svg(tag,properties,text) {
+    const node=document.createElementNS(ns,tag);
+    Object.entries(properties).forEach(([key,val])=>node.setAttribute(key,val));
+    if(text!==undefined)node.textContent=text;
+    return node;
+  }
+  function position(index,radius) {
+    const radians=index*2*Math.PI/keys.n-Math.PI/2;
+    return {x:175+radius*Math.cos(radians),y:163+radius*Math.sin(radians)};
+  }
+  function drawDial() {
+    const dial=byId('dial');
+    const current=visited[visited.length-1];
+    dial.replaceChildren(svg('title',{id:'rc-clock-title'},'Dial with '+keys.n+' positions. Remainders visited in order: '+visited.join(', ')+'.'));
+    dial.append(svg('circle',{cx:175,cy:163,r:127,class:'rc-track'}));
+    const spacing=Math.ceil(keys.n/8);
+    for(let i=0;i<keys.n;i++) {
+      const pt=position(i,127);
+      dial.append(svg('circle',{cx:pt.x,cy:pt.y,r:2.9,class:'rc-tick'}));
+      if(i%spacing===0 && (i===0 || keys.n-i>spacing/2)) {
+        dial.append(svg('text',{...position(i,147),class:'rc-label'},i));
+      }
+    }
+    const path=visited.map(v=>{
+      const pt=position(v,127);
+      return pt.x+','+pt.y;
+    }).join(' ');
+    if(visited.length>1)dial.append(svg('polyline',{points:path,class:'rc-route'}));
+    for(const v of new Set(visited)) {
+      const pt=position(v,127);
+      dial.append(svg('circle',{cx:pt.x,cy:pt.y,r:4.3,class:'rc-usable'}));
+    }
+    const now=position(current,127);
+    dial.append(svg('circle',{cx:now.x,cy:now.y,r:6.5,class:'rc-now'}));
+    dial.append(svg('circle',{cx:175,cy:163,r:52,class:'rc-island'}));
+    dial.append(svg('text',{x:175,y:154,class:'rc-note'},'Position'));
+    dial.append(svg('text',{x:175,y:192,class:'rc-current'},current));
+  }
+  function base(){return trip==='public'?message:sealed}
+  function limit(){return trip==='public'?keys.e:keys.d}
+  function restart() {
+    const [p,q]=byId('pair').value.split(',').map(Number);
+    keys=modelKeys(p,q);
+    byId('message').max=keys.n-1;
+    message=Number(byId('message').value);
+    sealed=null;
+    recovered=null;
+    trip='public';
+    visited=[1];
+    const cells=Array.from({length:keys.n},()=>document.createElement('i'));
+    byId('array').style.setProperty('--columns',q);
+    byId('array').replaceChildren(...cells);
+    byId('factor-caption').textContent=p+' rows of '+q+' squares make '+keys.n+'. The dial runs from 0 to '+(keys.n-1)+' and wraps to 0 again.';
+    byId('message-value').textContent=message;
+    byId('public').textContent='Dial '+keys.n+' · '+keys.e+' multiplications';
+    byId('private').textContent='Dial '+keys.n+' · '+keys.d+' multiplications';
+    byId('cycle').textContent='The primes also determine how to match the multiplication counts. Subtract 1 from each prime. The smallest number divisible by both '+(p-1)+' and '+(q-1)+' is '+keys.cycle+'. Choose counts whose product leaves a remainder of 1 when divided by '+keys.cycle+'.';
+    const product=keys.e*keys.d;
+    byId('formula').textContent='Here '+keys.e+' × '+keys.d+' = '+product+', which is '+Math.floor(product/keys.cycle)+' × '+keys.cycle+' + 1. Keep '+keys.d+' with the receiver.';
+    render();
+  }
+  function multiply() {
+    const previous=visited[visited.length-1];
+    visited.push(previous*base()%keys.n);
+    if(visited.length-1===limit()) {
+      if(trip==='public')sealed=visited[visited.length-1];
+      else recovered=visited[visited.length-1];
+    }
+  }
+  function render() {
+    const step=visited.length-1;
+    const finished=step===limit();
+    const current=visited[step];
+    const owner=trip==='public'?'Public':'Private';
+    document.querySelector('.rc-visual').dataset.trip=trip;
+    byId('mode-label').textContent=owner+' trip';
+    byId('count').textContent=step+' of '+limit()+' multiplications';
+    if(step===0) {
+      byId('step-description').textContent='Start at 1. Multiply by '+base()+' on each step. Each time, keep the position left on the '+keys.n+'-place dial.';
+    } else {
+      const previous=visited[step-1], product=previous*base(),turns=Math.floor(product/keys.n);
+      byId('step-description').textContent=previous+' × '+base()+' = '+product+'. Count '+turns+(turns===1?' full turn':' full turns')+' of '+keys.n+' from zero. The remainder is '+current+', your new position.';
+    }
+    byId('original').textContent=message;
+    byId('sealed').textContent=sealed===null?'…':sealed;
+    byId('opened').textContent=recovered===null?'…':recovered;
+    byId('step').disabled=finished;
+    byId('finish').disabled=finished;
+    byId('switch').disabled=trip==='public' && sealed===null;
+    byId('switch').textContent=trip==='public'?'Start the private trip':'Replay the public trip';
+    if(recovered!==null)byId('result').textContent='The receiver recovers '+recovered+'. It matches the sender’s original '+message+'.';
+    else if(trip==='private')byId('result').textContent='The receiver starts a fresh count from 1 and multiplies by the sent number '+sealed+'.';
+    else if(sealed!==null)byId('result').textContent='Send '+sealed+' across the room. Now the receiver can use the private key.';
+    else byId('result').textContent='The public trip will produce the number to send.';
+    drawDial();
+  }
+  byId('pair').addEventListener('change',restart);
+  byId('message').addEventListener('input',restart);
+  byId('step').addEventListener('click',()=>{if(visited.length-1<limit())multiply();render()});
+  byId('finish').addEventListener('click',()=>{while(visited.length-1<limit())multiply();render()});
+  byId('switch').addEventListener('click',()=>{
+    if(trip==='private'){restart();byId('step').focus();return}
+    if(sealed===null)return;
+    trip='private';
+    visited=[1];
+    render();
+    byId('step').focus();
+  });
+  restart();
+})();
+</script></body></html>

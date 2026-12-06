@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cipher Wheel · Ted’s Tools</title><meta name="description" content="Turn two alphabet rings to hide a note, then move its letters across a grid.">
+<link rel="canonical" href="https://tools.tedt.org/cipher-wheel.html">
+<style>/* ============================================================
+   Ted's Tools — colors_and_type.css
+   The canonical token file. Import this in any artifact:
+       <link rel="stylesheet" href="colors_and_type.css">
+   Use the CSS vars below — never hardcode hex or px.
+
+   Primary mode: DARK. Light mode is provided but Ted's Tools
+   ship dark-first because the audience is developers in a
+   terminal-adjacent context.
+   ============================================================ */
+
+/* ---- Webfonts -------------------------------------------------
+   Inter Tight (display), Inter (body), JetBrains Mono (code/UI).
+   Loaded from Google Fonts CDN; offline notes in /fonts/README.md.
+   ----------------------------------------------------------- */
+
+/* ===============================================================
+   1. PALETTE — raw colors. Reference these only from the semantic
+      layer below.
+   =============================================================== */
+:root {
+  /* Dark-mode surfaces — a hair warmer than GitHub's #0d1117. */
+  --plt-bg-900:    #0c0f14;   /* page background, deepest */
+  --plt-bg-800:    #11151b;   /* sunken / textarea */
+  --plt-bg-700:    #161b22;   /* default panel surface */
+  --plt-bg-600:    #1c222b;   /* panel hover / raised */
+  --plt-bg-500:    #232a35;   /* even higher elevation, modal */
+  --plt-bg-mark:   #2c333a;   /* title-highlight box (the brand move) */
+
+  --plt-line-700:  #21262d;   /* faint divider */
+  --plt-line-600:  #30363d;   /* default 1px panel border */
+  --plt-line-500:  #484f58;   /* heavy / focus rule */
+
+  --plt-fg-50:     #f4f6f8;   /* highest contrast text */
+  --plt-fg-100:    #e6edf3;   /* primary text */
+  --plt-fg-200:    #b1bac4;   /* secondary text */
+  --plt-fg-300:    #7d8590;   /* muted helper text */
+  --plt-fg-400:    #6e7681;   /* placeholder, disabled label */
+  --plt-fg-500:    #484f58;   /* lowest readable / icon ghost */
+
+  /* Light-mode surfaces — same hues, inverted lightness. */
+  --plt-paper-50:  #ffffff;
+  --plt-paper-100: #f6f8fa;   /* light page bg */
+  --plt-paper-200: #eaeef2;
+  --plt-paper-300: #d0d7de;
+  --plt-paper-400: #afb8c1;
+
+  /* Blue — primary action (Render, Analyze, Pick Script). */
+  --plt-blue-700:  #1158c7;
+  --plt-blue-600:  #1f6feb;   /* primary button bg */
+  --plt-blue-500:  #388bfd;   /* hover */
+  --plt-blue-300:  #79b8ff;
+  --plt-blue-100:  rgba(31, 111, 235, 0.15);
+
+  /* Copper — secondary action, status-ready bullet, About footer. */
+  --plt-copper-700: #c25a1e;
+  --plt-copper-600: #f0883e;   /* default copper accent */
+  --plt-copper-500: #ff9b51;   /* hover */
+  --plt-copper-100: rgba(240, 136, 62, 0.14);
+  --plt-copper-bg-deep: #2a1408;   /* status banner ground (dark) */
+  --plt-copper-bg-mid:  #391d09;
+  --plt-copper-border:  #5c2d10;
+
+  /* Status hues — moss/mustard/clay, dark-mode tuned. */
+  --plt-moss-600:    #3fb950;   /* success fg on banner */
+  --plt-moss-bg:     #0d2818;
+  --plt-moss-border: #1f5436;
+
+  --plt-mustard-600: #d29922;
+  --plt-mustard-bg:  #2c2410;
+  --plt-mustard-border: #614a1e;
+
+  --plt-clay-600:    #f85149;
+  --plt-clay-bg:     #2e1112;
+  --plt-clay-border: #67272a;
+}
+
+/* ===============================================================
+   2. SEMANTIC TOKENS — dark mode (default).
+   =============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surface */
+  --bg:           var(--plt-bg-900);
+  --bg-sunken:    var(--plt-bg-800);
+  --bg-raised:   var(--plt-bg-700);
+  --bg-card:     var(--plt-bg-700);
+  --bg-inset:    var(--plt-bg-800);
+  --bg-hover:    var(--plt-bg-600);
+  --bg-modal:    var(--plt-bg-500);
+  --bg-overlay:  rgba(0, 0, 0, 0.6);
+  --bg-mark:     var(--plt-bg-mark);     /* the title highlight box */
+
+  /* Foreground */
+  --fg:           var(--plt-fg-100);
+  --fg-strong:    var(--plt-fg-50);
+  --fg-2:         var(--plt-fg-200);
+  --fg-muted:     var(--plt-fg-300);
+  --fg-placeholder: var(--plt-fg-400);
+  --fg-ghost:     var(--plt-fg-500);
+  --fg-on-accent: #ffffff;   /* text on blue button */
+  --fg-on-copper: #1a0c04;   /* text on filled copper (rare) */
+
+  /* Lines */
+  --rule:        var(--plt-line-600);
+  --rule-soft:   var(--plt-line-700);
+  --rule-strong: var(--plt-line-500);
+
+  /* Action — blue is primary, copper is secondary. */
+  --accent:        var(--plt-blue-600);
+  --accent-hover:  var(--plt-blue-500);
+  --accent-active: var(--plt-blue-700);
+  --accent-tint:   var(--plt-blue-100);
+
+  --copper:        var(--plt-copper-600);
+  --copper-hover:  var(--plt-copper-500);
+  --copper-tint:   var(--plt-copper-100);
+
+  --link:          var(--plt-blue-300);
+  --link-hover:    var(--plt-blue-500);
+
+  /* Status colors */
+  --success:        var(--plt-moss-600);
+  --success-bg:     var(--plt-moss-bg);
+  --success-border: var(--plt-moss-border);
+
+  --warn:           var(--plt-mustard-600);
+  --warn-bg:        var(--plt-mustard-bg);
+  --warn-border:    var(--plt-mustard-border);
+
+  --error:          var(--plt-clay-600);
+  --error-bg:       var(--plt-clay-bg);
+  --error-border:   var(--plt-clay-border);
+
+  /* Status-ready uses copper (this is the Ted's Tools default
+     "Ready — …" banner across every tool). */
+  --ready:          var(--plt-copper-600);
+  --ready-bg:       var(--plt-copper-bg-deep);
+  --ready-border:   var(--plt-copper-border);
+
+  /* Selection */
+  --selection-bg: rgba(31, 111, 235, 0.35);
+  --selection-fg: var(--plt-fg-50);
+
+  /* ----------- Type families ----------- */
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'IBM Plex Mono', 'Menlo', monospace;
+
+  /* ----------- Type scale ----------- */
+  --fs-display:   42px;   /* tool title — "QR Builder" */
+  --fs-h1:        32px;
+  --fs-h2:        22px;
+  --fs-h3:        17px;   /* panel headers — "Options" */
+  --fs-h4:        14px;
+  --fs-body:      14px;   /* default UI text */
+  --fs-body-lg:   15px;   /* longer-form running text */
+  --fs-small:     13px;
+  --fs-micro:     12px;
+  --fs-eyebrow:   11px;
+
+  /* ----------- Line heights ----------- */
+  --lh-tight:     1.15;
+  --lh-snug:      1.3;
+  --lh-normal:    1.5;
+  --lh-loose:     1.65;
+
+  /* ----------- Letter spacing ----------- */
+  --tracking-tight:    -0.02em;   /* display + h1 */
+  --tracking-normal:   -0.01em;   /* h2/h3 */
+  --tracking-body:     0;
+  --tracking-wide:     0.04em;
+  --tracking-eyebrow:  0.08em;
+
+  /* ----------- Weights ----------- */
+  --fw-regular:   400;
+  --fw-medium:    500;
+  --fw-semibold:  600;
+  --fw-bold:      700;
+  --fw-black:     800;
+
+  /* ----------- Spacing scale (4-pt) ----------- */
+  --s-0:    0;
+  --s-1:    4px;
+  --s-2:    8px;
+  --s-3:    12px;
+  --s-4:    16px;
+  --s-5:    20px;
+  --s-6:    24px;
+  --s-7:    32px;
+  --s-8:    48px;
+  --s-9:    64px;
+
+  /* ----------- Radii — slightly softer than I previously set. ----------- */
+  --r-0:   0;
+  --r-1:   4px;      /* small chips, kbd */
+  --r-2:   6px;      /* buttons, inputs */
+  --r-3:   8px;      /* panels, cards (default) */
+  --r-4:   12px;     /* large surfaces / modal */
+  --r-pill: 999px;   /* segment / category pill */
+
+  /* ----------- Borders ----------- */
+  --bw-1:  1px;
+  --bw-2:  2px;
+  --border:        var(--bw-1) solid var(--rule);
+  --border-soft:   var(--bw-1) solid var(--rule-soft);
+  --border-strong: var(--bw-1) solid var(--rule-strong);
+
+  /* ----------- Shadows — soft and short for dark mode. ----------- */
+  --shadow-0:     none;
+  --shadow-1:     0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-2:     0 1px 0 rgba(0, 0, 0, 0.3),
+                  0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3:     0 2px 0 rgba(0, 0, 0, 0.3),
+                  0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.35);
+
+  /* ----------- Motion ----------- */
+  --ease-out:    cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in:     cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-stand:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-normal:  180ms;
+  --dur-slow:    280ms;
+
+  /* ----------- Layout ----------- */
+  --content-max:    72ch;
+  --tool-max:       1280px;
+  --gutter:         var(--s-6);
+  --safe-padding:   var(--s-7);
+
+  /* z stack */
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sticky:  100;
+  --z-overlay: 1000;
+  --z-modal:   1100;
+  --z-toast:   1200;
+}
+
+/* ===============================================================
+   3. LIGHT MODE — provided for parity; not the default.
+      Activate explicitly with <html data-theme="light">.
+   =============================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg:          var(--plt-paper-100);
+  --bg-sunken:   var(--plt-paper-200);
+  --bg-raised:   var(--plt-paper-50);
+  --bg-card:     var(--plt-paper-50);
+  --bg-inset:    var(--plt-paper-100);
+  --bg-hover:    var(--plt-paper-200);
+  --bg-modal:    var(--plt-paper-50);
+  --bg-overlay:  rgba(15, 18, 22, 0.55);
+  --bg-mark:     #ebe5d4;
+
+  --fg:           #1f2328;
+  --fg-strong:    #0d1117;
+  --fg-2:         #4a5159;
+  --fg-muted:     #59636e;
+  --fg-placeholder: #8c959f;
+  --fg-ghost:     #afb8c1;
+  --fg-on-accent: #ffffff;
+  --fg-on-copper: #ffffff;
+
+  --rule:        var(--plt-paper-300);
+  --rule-soft:   var(--plt-paper-200);
+  --rule-strong: var(--plt-paper-400);
+
+  --link:        #0969da;
+  --link-hover:  #0550ae;
+
+  --ready:        #c25a1e;
+  --ready-bg:     #fff1e5;
+  --ready-border: #ffd6b3;
+
+  --success-bg:    #dafbe1;
+  --success-border:#b4f1c3;
+  --success:       #1a7f37;
+
+  --warn-bg:    #fff8c5;
+  --warn-border:#eac54f;
+  --warn:       #9a6700;
+
+  --error-bg:    #ffebe9;
+  --error-border:#ffc1ba;
+  --error:       #cf222e;
+
+  --selection-bg: rgba(31, 111, 235, 0.20);
+  --selection-fg: #0d1117;
+
+  --shadow-1: 0 1px 0 rgba(31, 35, 40, 0.04);
+  --shadow-2: 0 1px 0 rgba(31, 35, 40, 0.04),
+              0 4px 12px -2px rgba(31, 35, 40, 0.08);
+  --shadow-3: 0 2px 0 rgba(31, 35, 40, 0.04),
+              0 12px 28px -6px rgba(31, 35, 40, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.30);
+}
+
+/* ===============================================================
+   4. RESET — just enough.
+   =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+  font-feature-settings: 'cv11', 'ss01', 'kern';   /* Inter niceties */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--selection-bg); color: var(--selection-fg); }
+
+/* ===============================================================
+   5. SEMANTIC TYPE — element-level defaults.
+   =============================================================== */
+.t-display, .display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+}
+
+/* Title with the selection-highlight word — the signature pattern.
+   Mark up like:  <h1 class="t-tool-title">QR <mark>Builder</mark> —
+                  <span class="t-tool-sub">QR Code Generator</span></h1>   */
+.t-tool-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.t-tool-title mark {
+  background: var(--bg-mark);
+  color: var(--fg-strong);
+  padding: 0 0.08em;
+  border-radius: 4px;
+  margin: 0 0.02em;
+}
+.t-tool-sub {
+  font-weight: var(--fw-medium);
+  color: var(--fg-muted);
+  margin-left: 0.3em;
+}
+
+h1, .t-h1 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0 0 var(--s-5) 0;
+}
+h2, .t-h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-normal);
+  color: var(--fg-strong);
+  margin: var(--s-7) 0 var(--s-3) 0;
+}
+h3, .t-h3 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+h4, .t-h4 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-5) 0 var(--s-2) 0;
+}
+
+.t-eyebrow {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-eyebrow);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--fg-muted);
+}
+
+p, .t-body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
+  color: var(--fg);
+  margin: 0 0 var(--s-4) 0;
+  max-width: var(--content-max);
+}
+.t-small, small  { font-size: var(--fs-small); line-height: var(--lh-normal); color: var(--fg-2); }
+.t-micro         { font-family: var(--font-body); font-size: var(--fs-micro); color: var(--fg-muted); }
+.t-mono          { font-family: var(--font-mono); }
+.t-muted         { color: var(--fg-muted); }
+
+code, .t-code, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-inset);
+  padding: 0.08em 0.36em;
+  border: var(--bw-1) solid var(--rule-soft);
+  border-radius: var(--r-1);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: var(--fw-medium);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  border: var(--bw-1) solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  padding: 0.12em 0.48em;
+  display: inline-block;
+}
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: var(--lh-normal);
+  background: var(--bg-inset);
+  border: var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  overflow-x: auto;
+  color: var(--fg);
+}
+pre code { background: none; border: 0; padding: 0; }
+
+a, .t-link {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+a:hover { color: var(--link-hover); border-bottom-color: currentColor; }
+
+hr {
+  border: 0;
+  border-top: var(--border-soft);
+  margin: var(--s-6) 0;
+}
+
+/* Tool tagline that sits under the title (e.g.
+   "Paste text or a URL, and get a clean QR code. Press ⌘+Enter to render.") */
+.t-tagline {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  margin: var(--s-2) 0 var(--s-5) 0;
+  line-height: var(--lh-normal);
+}
+.t-tagline kbd { vertical-align: baseline; }
+
+/* About-footer paragraph. Bold-prefix the tool name. */
+.t-about {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--ready);
+  line-height: var(--lh-normal);
+}
+.t-about strong { color: var(--ready); font-weight: var(--fw-bold); }
+
+/* ===============================================================
+   6. LOCAL @font-face FALLBACK — see /fonts/README.md.
+   =============================================================== */
+/*
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterVariable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterTight-Variable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display: swap; }
+*/
+
+*{box-sizing:border-box}
+html{scroll-padding-block-start:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.55}
+.math-page{max-width:72rem;margin:0 auto;padding:0 clamp(1rem,4vw,3.5rem) 3rem;min-width:0}
+.math-page a{color:var(--plt-blue-300);text-decoration-thickness:.08em;text-underline-offset:.18em}
+.math-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;border-bottom:1px solid var(--rule);padding:1rem 0}
+.math-top a{font-weight:650}.math-head{padding:1.5rem 0 1.15rem}.math-kicker{color:var(--copper);font:600 .79rem/1.4 var(--font-mono);margin:0 0 .55rem}
+.math-head .t-tool-title{font-size:clamp(2.3rem,5vw,4rem);letter-spacing:-.055em;line-height:1.05;margin:0}
+.math-head p.math-intro{font-size:clamp(1rem,1.8vw,1.23rem);line-height:1.5;color:var(--fg-2);max-width:63ch;margin:.75rem 0 0}
+.math-status{padding:.65rem 1rem;border-left:.2rem solid var(--copper);color:var(--fg);background:var(--bg-card);margin:0 0 1rem}
+.math-lesson{min-width:0;font-size:1rem}.math-lesson>*{min-width:0}.math-lesson h2{font-family:var(--font-display);font-size:clamp(1.22rem,2.4vw,1.6rem);line-height:1.2;margin:0 0 .7rem}.math-lesson h3{font-family:var(--font-display);line-height:1.3}
+.math-lesson .panel{min-width:0;background:var(--bg-card);border:1px solid var(--rule);border-radius:var(--r-3);padding:clamp(.85rem,2vw,1.4rem);margin:0 0 1rem}
+.math-lesson .layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.math-lesson .controls{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem}
+.math-page button,.math-page select,.math-page input:not([type=range]):not([type=checkbox]):not([type=radio]){font:inherit;max-width:100%;border:1px solid var(--rule-strong);background:var(--bg-inset);color:var(--fg);border-radius:var(--r-2);padding:.46rem .65rem}
+.math-page button,.math-page select{cursor:pointer}.math-page button:hover:not(:disabled){border-color:var(--copper)}.math-page button:disabled{opacity:.6;cursor:default}
+.math-page .primary{background:var(--accent);color:var(--fg-on-accent);border-color:var(--accent)}.math-page :focus-visible{outline:3px solid var(--plt-blue-300);outline-offset:3px}
+.math-page input[type=range]{accent-color:var(--accent);max-width:100%}.math-page summary{cursor:pointer}.math-lesson .muted{color:var(--fg-2)}
+.math-foot{padding:1rem;border:1px solid var(--ready-border);background:var(--ready-bg);border-radius:var(--r-3);margin-top:1.5rem;color:var(--fg)}
+.math-foot p{margin:0}.math-foot .turns{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--ready-border);margin-top:.85rem;padding-top:.85rem}
+.math-map{font-size:.94rem}.math-map summary{color:var(--fg-2);text-decoration:underline;text-underline-offset:.18em}.math-map ol{padding-left:1.5rem}.math-map li{padding:.2rem 0}.math-map [aria-current]{color:var(--copper)}
+.math-page .skip{position:absolute;left:-10000px}.math-page .skip:focus{position:static}
+@media(max-width:43rem){.math-lesson .layout{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.math-page *, .math-page *:before,.math-page *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.cw-experiment{--cw-plain:var(--plt-blue-300);--cw-sent:var(--copper);--cw-plain-fill:var(--plt-blue-100);--cw-sent-fill:var(--plt-copper-100)}
+.cw-experiment [hidden]{display:none!important}
+.cw-modes{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 1rem}.cw-modes button[aria-pressed="true"]{border-color:var(--cw-plain);background:var(--cw-plain-fill);color:var(--fg-strong)}
+.cw-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(14rem,.8fr);gap:1rem}
+.cw-visual,.cw-controls,.cw-stripbox,.cw-more{padding:clamp(.85rem,2vw,1.4rem)}
+.cw-topline{display:flex;gap:.35rem .8rem;align-items:baseline;justify-content:space-between;flex-wrap:wrap}.cw-topline span,.cw-controls small,.cw-board-hint,.cw-stripbox>p,.cw-sources{color:var(--fg-2);font-size:.9rem}
+#cw-wheel{width:min(100%,25rem);height:auto;display:block;margin:0 auto}.cw-wheel-bg{fill:var(--bg-inset);stroke:var(--rule)}.cw-wheel-band{fill:none;stroke:var(--rule);stroke-width:1}.cw-wheel-mark{stroke:var(--rule-strong);stroke-width:1}.cw-wheel-letter{fill:var(--cw-plain);font:600 12px var(--font-mono,monospace);text-anchor:middle;dominant-baseline:central}.cw-wheel-letter.inside{fill:var(--cw-sent)}.cw-wheel-letter.current{fill:var(--fg-on-copper);font-weight:800}.cw-out-spot{fill:var(--cw-plain)}.cw-in-spot{fill:var(--cw-sent)}.cw-spoke{stroke:var(--cw-sent);stroke-width:2}.cw-center{fill:var(--fg);font:700 36px var(--font-mono,monospace);text-anchor:middle}.cw-sub{fill:var(--fg-2);font:500 12px var(--font-body,sans-serif);text-anchor:middle}
+.cw-caption{margin:.2rem 0 0;min-height:2.9em;line-height:1.45}.cw-controls{display:flex;flex-flow:column;align-items:stretch;gap:.7rem}.cw-controls label{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-weight:650}.cw-controls input{width:100%;min-width:0}.cw-controls input[type="range"]{padding:0;accent-color:var(--cw-sent)}.cw-controls output{color:var(--cw-sent);font-family:var(--font-mono,monospace)}.cw-controls>div{margin-top:.6rem}.cw-controls button{margin:.4rem 0 0}.cw-controls p{margin:.2rem 0;font-size:.98rem;line-height:1.5}
+.cw-stripbox,.cw-more{margin-top:1rem}.cw-stripbox h2,.cw-stripbox h3{margin:.45rem 0}.cw-stripbox h3{font-size:.9rem}.cw-strip{display:flex;gap:.28rem;flex-wrap:wrap;min-height:2rem;margin-bottom:.8rem}.cw-strip button,#cw-cells button{background:var(--bg-inset);font:700 1rem var(--font-mono,monospace);min-width:2.05rem;min-height:2.5rem;padding:.3rem .45rem;border:1px solid var(--rule-strong);color:var(--fg);border-radius:.35rem}
+.cw-strip[data-role="original"] button[aria-pressed="true"]{outline:2px solid var(--cw-plain);outline-offset:-2px;color:var(--cw-plain);background:var(--cw-plain-fill)}.cw-strip[data-role="sent"] button[aria-pressed="true"],#cw-cells button[aria-pressed="true"]{outline:2px solid var(--cw-sent);outline-offset:-2px;color:var(--cw-sent);background:var(--cw-sent-fill)}
+.cw-strip button:focus-visible,#cw-cells button:focus-visible{outline:3px solid var(--fg-strong);outline-offset:2px}.cw-answer{color:var(--fg)!important;margin:.4rem 0 0}
+#cw-cells{display:grid;grid-template-columns:repeat(var(--width,4),minmax(0,1fr));width:min(100%,22rem);gap:.32rem;margin:.8rem auto 1rem}#cw-cells button{display:flex;align-items:center;justify-content:space-between;padding:.32rem .5rem;min-width:0;font-size:1.35rem}#cw-cells small{font-size:.65rem;color:var(--fg-2)}.cw-empty{border:1px dashed var(--rule);border-radius:.35rem}.cw-more p{max-width:76ch;line-height:1.6}.cw-sources{margin-top:1rem}.cw-more summary{cursor:pointer}.cw-experiment button{touch-action:manipulation}
+@media(max-width:43rem){.cw-layout{grid-template-columns:1fr}#cw-wheel{max-width:21rem}.cw-topline{gap:.2rem}.cw-topline span{font-size:.78rem}.cw-controls small{line-height:1.4}}
+
+#cw-turns{display:flex;justify-content:center;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.15rem 0 .65rem}#cw-turns span{font-size:.82rem;color:var(--fg-2)}#cw-turns button{font-size:.88rem;padding:.34rem .6rem}#cw-wheel{touch-action:none;cursor:grab}#cw-wheel:active{cursor:grabbing}
+@media(max-width:27rem){#cw-turns span{order:-1;flex-basis:100%;text-align:center}}
+</style></head>
+<body><main class="math-page"><a class="skip" href="#lesson">Skip to the experiment</a>
+<nav class="math-top" aria-label="Cryptography workshop"><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">Cryptography workshop</a><details class="math-map"><summary>All eight math lessons</summary><ol><li><strong aria-current="page">Cipher Wheel</strong> · Before computers</li><li><a href="shared-secret-clock.html">Shared Secret Clock</a> · 1976 · Diffie–Hellman</li><li><a href="des-halves.html">DES Halves</a> · 1977 · DES standard</li><li><a href="rsa-clock.html">RSA Clock</a> · 1977–78 · RSA</li><li><a href="curve-steps.html">Curve Steps</a> · 1985 · Elliptic curves proposed</li><li><a href="aes-mosaic.html">AES Mosaic</a> · 2001 · AES standard</li><li><a href="chacha-mixer.html">ChaCha Mixer</a> · 2015 · ChaCha20-Poly1305 IETF profile</li><li><a href="lattice-rounding.html">Lattice Rounding</a> · 2024 · NIST post-quantum standards</li></ol></details></nav>
+<header class="math-head"><p class="math-kicker">1 / 8 &nbsp; · &nbsp; Before computers</p><h1 class="t-tool-title">Cipher <mark>Wheel</mark></h1><p class="math-intro">Turn two alphabet rings to hide a note, then move its letters across a grid.</p></header>
+<div class="math-status" id="lesson-status" role="status">Start with Z. Where does it land when the wheel moves three places?</div>
+<noscript>Enable JavaScript to use the interactive controls.</noscript>
+<div class="math-lesson" id="lesson"><section class="cw-experiment" aria-label="Classical cipher workbench">
+  <div class="cw-modes" role="group" aria-label="Cipher method">
+    <button type="button" class="cw-mode" id="cw-shift" aria-pressed="true">Replace letters</button>
+    <button type="button" class="cw-mode" id="cw-route" aria-pressed="false">Move letters</button>
+  </div>
+  <div class="cw-layout">
+    <div class="cw-visual panel">
+      <div class="cw-topline"><strong id="cw-vtitle">Alphabet wheel</strong><span id="cw-legend">Outer · original / Inner · sent</span></div>
+      <svg id="cw-wheel" viewBox="0 0 360 360" role="img" aria-labelledby="cw-wheel-title"></svg>
+      <div id="cw-turns"><button type="button" id="cw-minus" aria-label="Decrease the wheel offset by one">−1 place</button><span>Drag the ring or turn one place.</span><button type="button" id="cw-plus" aria-label="Increase the wheel offset by one">+1 place</button></div>
+      <div id="cw-board" hidden>
+        <p class="cw-board-hint" id="cw-board-hint"></p>
+        <div id="cw-cells" aria-label="Letter positions on the writing grid"></div>
+      </div>
+      <p id="cw-caption" class="cw-caption" aria-live="polite"></p>
+    </div>
+    <div class="cw-controls panel">
+      <label for="cw-message">Your original note</label>
+      <input id="cw-message" type="text" maxlength="36" value="JAZZ AT NOON" autocomplete="off" spellcheck="false">
+      <small>The boards use A–Z. Spaces and punctuation stay off the board.</small>
+      <div id="cw-dial-controls">
+        <label for="cw-offset">Wheel offset <output id="cw-offset-value" for="cw-offset">3</output></label>
+        <input id="cw-offset" type="range" min="0" max="25" step="1" value="3">
+      </div>
+      <div id="cw-column-controls" hidden>
+        <label for="cw-width">Grid width <output id="cw-width-value" for="cw-width">4 columns</output></label>
+        <input id="cw-width" type="range" min="2" max="6" step="1" value="4">
+      </div>
+      <button id="cw-reverse" type="button">Read it back</button>
+      <p id="cw-prompt"></p>
+    </div>
+  </div>
+  <div class="cw-stripbox panel">
+    <h2>Follow one tile</h2><p>Choose a tile in either strip. Its partner lights up across the gap.</p>
+    <h3 id="cw-from-role">Original note</h3><div id="cw-from" class="cw-strip" role="group" aria-labelledby="cw-from-role"></div>
+    <h3 id="cw-to-role">Sent note</h3><div id="cw-to" class="cw-strip" role="group" aria-labelledby="cw-to-role"></div>
+    <p class="cw-answer" id="cw-answer" aria-live="polite"></p>
+  </div>
+  <details class="cw-more panel"><summary>What is the math?</summary>
+    <p><strong>Substitution</strong> gives each letter a replacement. On a shift wheel, count A as 0 and Z as 25. Add the offset and wrap around after 25. To read it back, subtract the offset and wrap the other way.</p>
+    <p><strong>Transposition</strong> changes positions. Write across the grid and read down each column. To undo it, fill those same occupied cells down the columns and read across. The sender and reader must agree on the width.</p>
+    <p>Both methods leave patterns. With a fixed shift, both Zs in JAZZ get the same replacement. With a grid, the number of Zs stays the same. These historical exercises are for sample notes.</p>
+  </details>
+  <p class="cw-sources">Sources · <a href="https://lexundria.com/suet_jul/56.6/r">Suetonius on Caesar’s letter shift</a> · <a href="https://www.nsa.gov/serve-from-netstorage/Portals/75/documents/news-features/declassified-documents/friedman-documents/publications/FOLDER_236/41760369079950.pdf">Friedman’s <i>Elementary Military Cryptography</i></a></p>
+</section>
+</div>
+<footer class="math-foot"><p><strong>Cipher Wheel</strong> · Part of the visual cryptography workshop for <a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">When an encryption upgrade means opening the cabinet</a>.</p><nav class="turns" aria-label="Previous and next lessons"><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">← Article</a><a href="shared-secret-clock.html">Next · Shared Secret Clock →</a></nav></footer>
+</main><script>(() => {
+  'use strict';
+  const byId = id => document.getElementById('cw-' + id);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const ns = 'http://www.w3.org/2000/svg';
+  let method = 'shift';
+  let reading = false;
+  let selected = 2;
+  function svg(tag,attrs,text) {
+    const node = document.createElementNS(ns,tag);
+    Object.entries(attrs).forEach(([name,value]) => node.setAttribute(name,value));
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function point(position,radius) {
+    const a = (position / 26) * 2 * Math.PI - Math.PI / 2;
+    return {x:180 + radius*Math.cos(a),y:180 + radius*Math.sin(a)};
+  }
+  function drawWheel(offset,letter) {
+    const target = byId('wheel');
+    target.replaceChildren(svg('title',{id:'cw-wheel-title'},'Outer ring shows original letters. The inner ring shows their replacements.'));
+    target.append(svg('circle',{cx:180,cy:180,r:171,class:'cw-wheel-bg'}));
+    for (const r of [143,107]) target.append(svg('circle',{cx:180,cy:180,r,class:'cw-wheel-band'}));
+    const chosen = letter ? alphabet.indexOf(letter) : -1;
+    for (let i = 0; i < 26; i++) {
+      const tick1 = point(i+.5,146),tick2 = point(i+.5,168);
+      target.append(svg('line',{x1:tick1.x,y1:tick1.y,x2:tick2.x,y2:tick2.y,class:'cw-wheel-mark'}));
+      const out = point(i,157),inside = point(i,126);
+      if (i === chosen) {
+        target.append(svg('line',{x1:out.x,y1:out.y,x2:inside.x,y2:inside.y,class:'cw-spoke'}));
+        target.append(svg('circle',{cx:out.x,cy:out.y,r:11,class:'cw-out-spot'}));
+        target.append(svg('circle',{cx:inside.x,cy:inside.y,r:11,class:'cw-in-spot'}));
+      }
+      const current = i === chosen ? ' current':'';
+      target.append(svg('text',{...out,class:'cw-wheel-letter'+current},alphabet[i]));
+      target.append(svg('text',{...inside,class:'cw-wheel-letter inside'+current},alphabet[(i+offset)%26]));
+    }
+    const sent = chosen < 0 ? '' : alphabet[(chosen+offset)%26];
+    const pair = !letter ? 'A–Z' : (reading ? sent+' → '+letter : letter+' → '+sent);
+    target.append(svg('text',{x:180,y:178,class:'cw-center'},pair));
+    target.append(svg('text',{x:180,y:201,class:'cw-sub'},reading ? 'Read inside to outside' : 'Read outside to inside'));
+  }
+  function makeTile(letter,index,position,description) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.tile = index;
+    button.setAttribute('aria-pressed',String(index === selected));
+    button.setAttribute('aria-label',description+' '+position+', '+letter);
+    button.textContent = letter;
+    return button;
+  }
+  function drawStrip(id,role,letters,order) {
+    const strip = byId(id);
+    strip.dataset.role=role;
+    strip.replaceChildren(...order.map((index,pos) => makeTile(letters[pos],index,pos+1,role+' position')));
+  }
+  function drawBoard(source,order,width) {
+    const cells = byId('cells');
+    const count = Math.ceil(source.length/width)*width;
+    const elements = [];
+    for (let i = 0;i < count;i++) {
+      if (i >= source.length) {
+        const ghost = document.createElement('span');
+        ghost.className='cw-empty';
+        ghost.setAttribute('aria-hidden','true');
+        elements.push(ghost);
+        continue;
+      }
+      const pos = order.indexOf(i)+1;
+      const tile=makeTile(source[i],i,i+1,'writing position');
+      const number=document.createElement('small');
+      number.textContent=pos;
+      tile.append(number);
+      tile.setAttribute('aria-label','Letter '+source[i]+', original position '+(i+1)+', sent position '+pos);
+      elements.push(tile);
+    }
+    cells.style.setProperty('--width',width);
+    cells.replaceChildren(...elements);
+    byId('board-hint').textContent=reading
+      ? 'Fill the numbered cells in order. Read across to get the original note.'
+      : 'Write the original note across. The small numbers show the order to read down.';
+  }
+  function render() {
+    const focused=document.activeElement;
+    const focusContainer=focused?.dataset.tile === undefined ? null : focused.parentElement.id;
+    const focusIndex=focused?.dataset.tile;
+    const text=byId('message').value.replace(/[^A-Za-z]/g,'').toUpperCase();
+    const original=[...text],indices=original.map((_,i)=>i);
+    const offset=Number(byId('offset').value), width=Number(byId('width').value);
+    selected=Math.min(Math.max(0,selected),Math.max(0,original.length-1));
+    const columnOrder=[];
+    for(let col=0;col<width;col++)for(let i=col;i<text.length;i+=width)columnOrder.push(i);
+    const shifting=method==='shift';
+    const sentOrder=shifting ? indices:columnOrder;
+    const sent=sentOrder.map(i=>shifting ? alphabet[(alphabet.indexOf(original[i])+offset)%26]:original[i]);
+    const restored=Array(text.length);
+    sent.forEach((letter,pos)=>{
+      restored[sentOrder[pos]]=shifting ? alphabet[(alphabet.indexOf(letter)-offset+26)%26] : letter;
+    });
+    byId('wheel').style.display=shifting?'':'none';
+    byId('board').hidden=shifting;
+    byId('turns').hidden=!shifting;
+    byId('column-controls').hidden=shifting;
+    byId('dial-controls').hidden=!shifting;
+    byId('shift').setAttribute('aria-pressed',String(shifting));
+    byId('route').setAttribute('aria-pressed',String(!shifting));
+    byId('offset-value').textContent=offset;
+    byId('width-value').textContent=width+' columns';
+    byId('vtitle').textContent=shifting?'Alphabet wheel':'Writing grid';
+    byId('legend').textContent=shifting?'Outer · original / Inner · sent':'Small number · position in the sent note';
+    byId('from-role').textContent=reading?'Sent note':'Original note';
+    byId('to-role').textContent=reading?'Recovered note':'Sent note';
+    byId('reverse').textContent=reading?'Write it again':'Read it back';
+    byId('prompt').textContent=shifting?'Try the two Zs. Change the offset and watch their partners move together.':'Change the number of columns. A letter can move across the note without changing its name.';
+    drawStrip('from',reading?'sent':'original',reading?sent:original,reading?sentOrder:indices);
+    drawStrip('to',reading?'original':'sent',reading?restored:sent,reading?indices:sentOrder);
+    if(shifting)drawWheel(offset,original[selected]);
+    else drawBoard(original,sentOrder,width);
+    const sentPos=sentOrder.indexOf(selected);
+    let caption='Type a note with at least one A–Z letter to follow a tile.';
+    if(original.length && shifting) {
+      const input = reading ? sent[sentPos] : original[selected];
+      const output = reading ? original[selected] : sent[sentPos];
+      caption = 'Start at '+input+'. Count '+offset+(offset===1?' place ':' places ')+(reading?'back':'forward')+' around the alphabet. Land on '+output+'.';
+    } else if(original.length) {
+      const r=Math.floor(selected/width)+1,c=selected%width+1;
+      caption='Row '+r+', column '+c+' holds '+original[selected]+'. It is letter '+(selected+1)+' in the original and letter '+(sentPos+1)+' in the sent note.';
+    }
+    byId('caption').textContent=caption;
+    byId('answer').textContent=original.length
+      ? (reading?'Recovered note · '+restored.join(''):'Sent note · '+sent.join(''))
+      :'The message strips are empty.';
+    if(focusContainer)document.getElementById(focusContainer)?.querySelector('[data-tile="'+focusIndex+'"]')?.focus({preventScroll:true});
+  }
+  function setOffset(value) {
+    byId('offset').value = (value%26+26)%26;
+    render();
+  }
+  byId('plus').addEventListener('click',()=>setOffset(Number(byId('offset').value)+1));
+  byId('minus').addEventListener('click',()=>setOffset(Number(byId('offset').value)-1));
+  const wheel=byId('wheel');
+  let rotation=null;
+  function wheelPointer(event) {
+    const bounds=wheel.getBoundingClientRect();
+    const x=event.clientX-bounds.left-bounds.width/2;
+    const y=event.clientY-bounds.top-bounds.height/2;
+    return {angle:Math.atan2(y,x),radius:Math.hypot(x,y)*360/bounds.width};
+  }
+  wheel.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary || event.button!==0)return;
+    const location=wheelPointer(event);
+    if(location.radius<95 || location.radius>174)return;
+    rotation={id:event.pointerId,angle:location.angle,offset:Number(byId('offset').value)};
+    wheel.setPointerCapture(event.pointerId);
+  });
+  wheel.addEventListener('pointermove',event=>{
+    if(!rotation || rotation.id!==event.pointerId)return;
+    const turns=(rotation.angle-wheelPointer(event).angle)/(2*Math.PI);
+    setOffset(rotation.offset+Math.round(turns*26));
+  });
+  wheel.addEventListener('lostpointercapture',()=>{rotation=null});
+  byId('shift').addEventListener('click',()=>{method='shift';render()});
+  byId('route').addEventListener('click',()=>{method='route';render()});
+  byId('reverse').addEventListener('click',()=>{reading=!reading;render()});
+  for(const id of ['message','offset','width'])byId(id).addEventListener('input',render);
+  document.querySelector('.cw-experiment').addEventListener('click',e=>{
+    const tile=e.target.closest('button[data-tile]');
+    if(tile){selected=Number(tile.dataset.tile);render()}
+  });
+  render();
+})();
+</script></body></html>

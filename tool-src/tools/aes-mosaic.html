@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AES Mosaic · Ted’s Tools</title><meta name="description" content="Move sixteen tiles through AES. Pick a tile to see which earlier bytes made it, then flip one bit and compare.">
+<link rel="canonical" href="https://tools.tedt.org/aes-mosaic.html">
+<style>/* ============================================================
+   Ted's Tools — colors_and_type.css
+   The canonical token file. Import this in any artifact:
+       <link rel="stylesheet" href="colors_and_type.css">
+   Use the CSS vars below — never hardcode hex or px.
+
+   Primary mode: DARK. Light mode is provided but Ted's Tools
+   ship dark-first because the audience is developers in a
+   terminal-adjacent context.
+   ============================================================ */
+
+/* ---- Webfonts -------------------------------------------------
+   Inter Tight (display), Inter (body), JetBrains Mono (code/UI).
+   Loaded from Google Fonts CDN; offline notes in /fonts/README.md.
+   ----------------------------------------------------------- */
+
+/* ===============================================================
+   1. PALETTE — raw colors. Reference these only from the semantic
+      layer below.
+   =============================================================== */
+:root {
+  /* Dark-mode surfaces — a hair warmer than GitHub's #0d1117. */
+  --plt-bg-900:    #0c0f14;   /* page background, deepest */
+  --plt-bg-800:    #11151b;   /* sunken / textarea */
+  --plt-bg-700:    #161b22;   /* default panel surface */
+  --plt-bg-600:    #1c222b;   /* panel hover / raised */
+  --plt-bg-500:    #232a35;   /* even higher elevation, modal */
+  --plt-bg-mark:   #2c333a;   /* title-highlight box (the brand move) */
+
+  --plt-line-700:  #21262d;   /* faint divider */
+  --plt-line-600:  #30363d;   /* default 1px panel border */
+  --plt-line-500:  #484f58;   /* heavy / focus rule */
+
+  --plt-fg-50:     #f4f6f8;   /* highest contrast text */
+  --plt-fg-100:    #e6edf3;   /* primary text */
+  --plt-fg-200:    #b1bac4;   /* secondary text */
+  --plt-fg-300:    #7d8590;   /* muted helper text */
+  --plt-fg-400:    #6e7681;   /* placeholder, disabled label */
+  --plt-fg-500:    #484f58;   /* lowest readable / icon ghost */
+
+  /* Light-mode surfaces — same hues, inverted lightness. */
+  --plt-paper-50:  #ffffff;
+  --plt-paper-100: #f6f8fa;   /* light page bg */
+  --plt-paper-200: #eaeef2;
+  --plt-paper-300: #d0d7de;
+  --plt-paper-400: #afb8c1;
+
+  /* Blue — primary action (Render, Analyze, Pick Script). */
+  --plt-blue-700:  #1158c7;
+  --plt-blue-600:  #1f6feb;   /* primary button bg */
+  --plt-blue-500:  #388bfd;   /* hover */
+  --plt-blue-300:  #79b8ff;
+  --plt-blue-100:  rgba(31, 111, 235, 0.15);
+
+  /* Copper — secondary action, status-ready bullet, About footer. */
+  --plt-copper-700: #c25a1e;
+  --plt-copper-600: #f0883e;   /* default copper accent */
+  --plt-copper-500: #ff9b51;   /* hover */
+  --plt-copper-100: rgba(240, 136, 62, 0.14);
+  --plt-copper-bg-deep: #2a1408;   /* status banner ground (dark) */
+  --plt-copper-bg-mid:  #391d09;
+  --plt-copper-border:  #5c2d10;
+
+  /* Status hues — moss/mustard/clay, dark-mode tuned. */
+  --plt-moss-600:    #3fb950;   /* success fg on banner */
+  --plt-moss-bg:     #0d2818;
+  --plt-moss-border: #1f5436;
+
+  --plt-mustard-600: #d29922;
+  --plt-mustard-bg:  #2c2410;
+  --plt-mustard-border: #614a1e;
+
+  --plt-clay-600:    #f85149;
+  --plt-clay-bg:     #2e1112;
+  --plt-clay-border: #67272a;
+}
+
+/* ===============================================================
+   2. SEMANTIC TOKENS — dark mode (default).
+   =============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surface */
+  --bg:           var(--plt-bg-900);
+  --bg-sunken:    var(--plt-bg-800);
+  --bg-raised:   var(--plt-bg-700);
+  --bg-card:     var(--plt-bg-700);
+  --bg-inset:    var(--plt-bg-800);
+  --bg-hover:    var(--plt-bg-600);
+  --bg-modal:    var(--plt-bg-500);
+  --bg-overlay:  rgba(0, 0, 0, 0.6);
+  --bg-mark:     var(--plt-bg-mark);     /* the title highlight box */
+
+  /* Foreground */
+  --fg:           var(--plt-fg-100);
+  --fg-strong:    var(--plt-fg-50);
+  --fg-2:         var(--plt-fg-200);
+  --fg-muted:     var(--plt-fg-300);
+  --fg-placeholder: var(--plt-fg-400);
+  --fg-ghost:     var(--plt-fg-500);
+  --fg-on-accent: #ffffff;   /* text on blue button */
+  --fg-on-copper: #1a0c04;   /* text on filled copper (rare) */
+
+  /* Lines */
+  --rule:        var(--plt-line-600);
+  --rule-soft:   var(--plt-line-700);
+  --rule-strong: var(--plt-line-500);
+
+  /* Action — blue is primary, copper is secondary. */
+  --accent:        var(--plt-blue-600);
+  --accent-hover:  var(--plt-blue-500);
+  --accent-active: var(--plt-blue-700);
+  --accent-tint:   var(--plt-blue-100);
+
+  --copper:        var(--plt-copper-600);
+  --copper-hover:  var(--plt-copper-500);
+  --copper-tint:   var(--plt-copper-100);
+
+  --link:          var(--plt-blue-300);
+  --link-hover:    var(--plt-blue-500);
+
+  /* Status colors */
+  --success:        var(--plt-moss-600);
+  --success-bg:     var(--plt-moss-bg);
+  --success-border: var(--plt-moss-border);
+
+  --warn:           var(--plt-mustard-600);
+  --warn-bg:        var(--plt-mustard-bg);
+  --warn-border:    var(--plt-mustard-border);
+
+  --error:          var(--plt-clay-600);
+  --error-bg:       var(--plt-clay-bg);
+  --error-border:   var(--plt-clay-border);
+
+  /* Status-ready uses copper (this is the Ted's Tools default
+     "Ready — …" banner across every tool). */
+  --ready:          var(--plt-copper-600);
+  --ready-bg:       var(--plt-copper-bg-deep);
+  --ready-border:   var(--plt-copper-border);
+
+  /* Selection */
+  --selection-bg: rgba(31, 111, 235, 0.35);
+  --selection-fg: var(--plt-fg-50);
+
+  /* ----------- Type families ----------- */
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'IBM Plex Mono', 'Menlo', monospace;
+
+  /* ----------- Type scale ----------- */
+  --fs-display:   42px;   /* tool title — "QR Builder" */
+  --fs-h1:        32px;
+  --fs-h2:        22px;
+  --fs-h3:        17px;   /* panel headers — "Options" */
+  --fs-h4:        14px;
+  --fs-body:      14px;   /* default UI text */
+  --fs-body-lg:   15px;   /* longer-form running text */
+  --fs-small:     13px;
+  --fs-micro:     12px;
+  --fs-eyebrow:   11px;
+
+  /* ----------- Line heights ----------- */
+  --lh-tight:     1.15;
+  --lh-snug:      1.3;
+  --lh-normal:    1.5;
+  --lh-loose:     1.65;
+
+  /* ----------- Letter spacing ----------- */
+  --tracking-tight:    -0.02em;   /* display + h1 */
+  --tracking-normal:   -0.01em;   /* h2/h3 */
+  --tracking-body:     0;
+  --tracking-wide:     0.04em;
+  --tracking-eyebrow:  0.08em;
+
+  /* ----------- Weights ----------- */
+  --fw-regular:   400;
+  --fw-medium:    500;
+  --fw-semibold:  600;
+  --fw-bold:      700;
+  --fw-black:     800;
+
+  /* ----------- Spacing scale (4-pt) ----------- */
+  --s-0:    0;
+  --s-1:    4px;
+  --s-2:    8px;
+  --s-3:    12px;
+  --s-4:    16px;
+  --s-5:    20px;
+  --s-6:    24px;
+  --s-7:    32px;
+  --s-8:    48px;
+  --s-9:    64px;
+
+  /* ----------- Radii — slightly softer than I previously set. ----------- */
+  --r-0:   0;
+  --r-1:   4px;      /* small chips, kbd */
+  --r-2:   6px;      /* buttons, inputs */
+  --r-3:   8px;      /* panels, cards (default) */
+  --r-4:   12px;     /* large surfaces / modal */
+  --r-pill: 999px;   /* segment / category pill */
+
+  /* ----------- Borders ----------- */
+  --bw-1:  1px;
+  --bw-2:  2px;
+  --border:        var(--bw-1) solid var(--rule);
+  --border-soft:   var(--bw-1) solid var(--rule-soft);
+  --border-strong: var(--bw-1) solid var(--rule-strong);
+
+  /* ----------- Shadows — soft and short for dark mode. ----------- */
+  --shadow-0:     none;
+  --shadow-1:     0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-2:     0 1px 0 rgba(0, 0, 0, 0.3),
+                  0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3:     0 2px 0 rgba(0, 0, 0, 0.3),
+                  0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.35);
+
+  /* ----------- Motion ----------- */
+  --ease-out:    cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in:     cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-stand:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-normal:  180ms;
+  --dur-slow:    280ms;
+
+  /* ----------- Layout ----------- */
+  --content-max:    72ch;
+  --tool-max:       1280px;
+  --gutter:         var(--s-6);
+  --safe-padding:   var(--s-7);
+
+  /* z stack */
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sticky:  100;
+  --z-overlay: 1000;
+  --z-modal:   1100;
+  --z-toast:   1200;
+}
+
+/* ===============================================================
+   3. LIGHT MODE — provided for parity; not the default.
+      Activate explicitly with <html data-theme="light">.
+   =============================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg:          var(--plt-paper-100);
+  --bg-sunken:   var(--plt-paper-200);
+  --bg-raised:   var(--plt-paper-50);
+  --bg-card:     var(--plt-paper-50);
+  --bg-inset:    var(--plt-paper-100);
+  --bg-hover:    var(--plt-paper-200);
+  --bg-modal:    var(--plt-paper-50);
+  --bg-overlay:  rgba(15, 18, 22, 0.55);
+  --bg-mark:     #ebe5d4;
+
+  --fg:           #1f2328;
+  --fg-strong:    #0d1117;
+  --fg-2:         #4a5159;
+  --fg-muted:     #59636e;
+  --fg-placeholder: #8c959f;
+  --fg-ghost:     #afb8c1;
+  --fg-on-accent: #ffffff;
+  --fg-on-copper: #ffffff;
+
+  --rule:        var(--plt-paper-300);
+  --rule-soft:   var(--plt-paper-200);
+  --rule-strong: var(--plt-paper-400);
+
+  --link:        #0969da;
+  --link-hover:  #0550ae;
+
+  --ready:        #c25a1e;
+  --ready-bg:     #fff1e5;
+  --ready-border: #ffd6b3;
+
+  --success-bg:    #dafbe1;
+  --success-border:#b4f1c3;
+  --success:       #1a7f37;
+
+  --warn-bg:    #fff8c5;
+  --warn-border:#eac54f;
+  --warn:       #9a6700;
+
+  --error-bg:    #ffebe9;
+  --error-border:#ffc1ba;
+  --error:       #cf222e;
+
+  --selection-bg: rgba(31, 111, 235, 0.20);
+  --selection-fg: #0d1117;
+
+  --shadow-1: 0 1px 0 rgba(31, 35, 40, 0.04);
+  --shadow-2: 0 1px 0 rgba(31, 35, 40, 0.04),
+              0 4px 12px -2px rgba(31, 35, 40, 0.08);
+  --shadow-3: 0 2px 0 rgba(31, 35, 40, 0.04),
+              0 12px 28px -6px rgba(31, 35, 40, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.30);
+}
+
+/* ===============================================================
+   4. RESET — just enough.
+   =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+  font-feature-settings: 'cv11', 'ss01', 'kern';   /* Inter niceties */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--selection-bg); color: var(--selection-fg); }
+
+/* ===============================================================
+   5. SEMANTIC TYPE — element-level defaults.
+   =============================================================== */
+.t-display, .display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+}
+
+/* Title with the selection-highlight word — the signature pattern.
+   Mark up like:  <h1 class="t-tool-title">QR <mark>Builder</mark> —
+                  <span class="t-tool-sub">QR Code Generator</span></h1>   */
+.t-tool-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.t-tool-title mark {
+  background: var(--bg-mark);
+  color: var(--fg-strong);
+  padding: 0 0.08em;
+  border-radius: 4px;
+  margin: 0 0.02em;
+}
+.t-tool-sub {
+  font-weight: var(--fw-medium);
+  color: var(--fg-muted);
+  margin-left: 0.3em;
+}
+
+h1, .t-h1 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0 0 var(--s-5) 0;
+}
+h2, .t-h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-normal);
+  color: var(--fg-strong);
+  margin: var(--s-7) 0 var(--s-3) 0;
+}
+h3, .t-h3 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+h4, .t-h4 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-5) 0 var(--s-2) 0;
+}
+
+.t-eyebrow {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-eyebrow);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--fg-muted);
+}
+
+p, .t-body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
+  color: var(--fg);
+  margin: 0 0 var(--s-4) 0;
+  max-width: var(--content-max);
+}
+.t-small, small  { font-size: var(--fs-small); line-height: var(--lh-normal); color: var(--fg-2); }
+.t-micro         { font-family: var(--font-body); font-size: var(--fs-micro); color: var(--fg-muted); }
+.t-mono          { font-family: var(--font-mono); }
+.t-muted         { color: var(--fg-muted); }
+
+code, .t-code, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-inset);
+  padding: 0.08em 0.36em;
+  border: var(--bw-1) solid var(--rule-soft);
+  border-radius: var(--r-1);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: var(--fw-medium);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  border: var(--bw-1) solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  padding: 0.12em 0.48em;
+  display: inline-block;
+}
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: var(--lh-normal);
+  background: var(--bg-inset);
+  border: var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  overflow-x: auto;
+  color: var(--fg);
+}
+pre code { background: none; border: 0; padding: 0; }
+
+a, .t-link {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+a:hover { color: var(--link-hover); border-bottom-color: currentColor; }
+
+hr {
+  border: 0;
+  border-top: var(--border-soft);
+  margin: var(--s-6) 0;
+}
+
+/* Tool tagline that sits under the title (e.g.
+   "Paste text or a URL, and get a clean QR code. Press ⌘+Enter to render.") */
+.t-tagline {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  margin: var(--s-2) 0 var(--s-5) 0;
+  line-height: var(--lh-normal);
+}
+.t-tagline kbd { vertical-align: baseline; }
+
+/* About-footer paragraph. Bold-prefix the tool name. */
+.t-about {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--ready);
+  line-height: var(--lh-normal);
+}
+.t-about strong { color: var(--ready); font-weight: var(--fw-bold); }
+
+/* ===============================================================
+   6. LOCAL @font-face FALLBACK — see /fonts/README.md.
+   =============================================================== */
+/*
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterVariable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterTight-Variable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display: swap; }
+*/
+
+*{box-sizing:border-box}
+html{scroll-padding-block-start:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.55}
+.math-page{max-width:72rem;margin:0 auto;padding:0 clamp(1rem,4vw,3.5rem) 3rem;min-width:0}
+.math-page a{color:var(--plt-blue-300);text-decoration-thickness:.08em;text-underline-offset:.18em}
+.math-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;border-bottom:1px solid var(--rule);padding:1rem 0}
+.math-top a{font-weight:650}.math-head{padding:1.5rem 0 1.15rem}.math-kicker{color:var(--copper);font:600 .79rem/1.4 var(--font-mono);margin:0 0 .55rem}
+.math-head .t-tool-title{font-size:clamp(2.3rem,5vw,4rem);letter-spacing:-.055em;line-height:1.05;margin:0}
+.math-head p.math-intro{font-size:clamp(1rem,1.8vw,1.23rem);line-height:1.5;color:var(--fg-2);max-width:63ch;margin:.75rem 0 0}
+.math-status{padding:.65rem 1rem;border-left:.2rem solid var(--copper);color:var(--fg);background:var(--bg-card);margin:0 0 1rem}
+.math-lesson{min-width:0;font-size:1rem}.math-lesson>*{min-width:0}.math-lesson h2{font-family:var(--font-display);font-size:clamp(1.22rem,2.4vw,1.6rem);line-height:1.2;margin:0 0 .7rem}.math-lesson h3{font-family:var(--font-display);line-height:1.3}
+.math-lesson .panel{min-width:0;background:var(--bg-card);border:1px solid var(--rule);border-radius:var(--r-3);padding:clamp(.85rem,2vw,1.4rem);margin:0 0 1rem}
+.math-lesson .layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.math-lesson .controls{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem}
+.math-page button,.math-page select,.math-page input:not([type=range]):not([type=checkbox]):not([type=radio]){font:inherit;max-width:100%;border:1px solid var(--rule-strong);background:var(--bg-inset);color:var(--fg);border-radius:var(--r-2);padding:.46rem .65rem}
+.math-page button,.math-page select{cursor:pointer}.math-page button:hover:not(:disabled){border-color:var(--copper)}.math-page button:disabled{opacity:.6;cursor:default}
+.math-page .primary{background:var(--accent);color:var(--fg-on-accent);border-color:var(--accent)}.math-page :focus-visible{outline:3px solid var(--plt-blue-300);outline-offset:3px}
+.math-page input[type=range]{accent-color:var(--accent);max-width:100%}.math-page summary{cursor:pointer}.math-lesson .muted{color:var(--fg-2)}
+.math-foot{padding:1rem;border:1px solid var(--ready-border);background:var(--ready-bg);border-radius:var(--r-3);margin-top:1.5rem;color:var(--fg)}
+.math-foot p{margin:0}.math-foot .turns{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--ready-border);margin-top:.85rem;padding-top:.85rem}
+.math-map{font-size:.94rem}.math-map summary{color:var(--fg-2);text-decoration:underline;text-underline-offset:.18em}.math-map ol{padding-left:1.5rem}.math-map li{padding:.2rem 0}.math-map [aria-current]{color:var(--copper)}
+.math-page .skip{position:absolute;left:-10000px}.math-page .skip:focus{position:static}
+@media(max-width:43rem){.math-lesson .layout{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.math-page *, .math-page *:before,.math-page *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.am-work,.am-experiment,.am-read{padding:clamp(.8rem,3vw,1.75rem);margin:1rem 0}
+.am-head,.am-nav,.am-shortcuts{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}.am-head{justify-content:space-between}.am-head h2,.am-experiment h2,.am-read h2{margin:0}.am-tag{color:var(--copper);font-family:var(--font-mono,monospace);font-size:.83rem}.am-comparison{display:grid;grid-template-columns:minmax(0,1fr) 1.5rem minmax(0,1fr);gap:clamp(.2rem,1.6vw,.95rem);align-items:center;max-width:52rem;margin:0 auto}
+.am-comparison h3{font-size:1rem;margin:.3rem 0 .4rem}.am-arrow{text-align:center;font-size:1.65rem;color:var(--copper)}.am-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.12rem,.5vw,.3rem)}
+.am-grid .am-byte{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:0;gap:.12rem;width:100%;padding:clamp(.15rem,.7vw,.55rem) 0;border:1px solid var(--rule);border-radius:var(--r-1);background:var(--bg-inset);font:600 clamp(.78rem,2vw,1.37rem)/1.2 var(--font-mono,monospace);color:var(--fg)}
+.am-grid button.am-byte:hover{border-color:var(--copper)}.am-grid .am-source{border:2px solid var(--accent-hover);background:var(--accent-tint)}.am-grid .am-selected{border:2px solid var(--copper);background:var(--copper-tint)}
+.am-dots{display:flex;gap:1px;align-items:center;height:.35rem}.am-dots i{width:clamp(.12rem,.45vw,.28rem);height:clamp(.12rem,.45vw,.28rem);border:1px solid var(--rule-strong);border-radius:50%}.am-dots i.lit{background:var(--fg-2);border-color:var(--fg-2)}.am-lens{margin:1rem 0;padding:.75rem 1rem;border-left:3px solid var(--copper);background:var(--bg-inset)}.am-lens p,.am-experiment p{margin:.45rem 0}.am-formula{font:600 .98rem/1.6 var(--font-mono,monospace);overflow-wrap:anywhere}
+.am-controls{display:grid;grid-template-columns:1fr auto;column-gap:.6rem;align-items:center}.am-controls input{grid-column:1/-1;width:100%;accent-color:var(--accent);padding:0;margin:.5rem 0}.am-controls output{color:var(--fg-2);font-size:.8rem}.am-shortcuts select{max-width:100%;width:auto}
+.am-lines{display:grid;grid-template-columns:minmax(6rem,auto) 1fr;gap:.45rem}.am-lines dd{margin:0;font:500 .9rem/1.55 var(--font-mono,monospace);overflow-wrap:anywhere}.am-experiment details,.am-read details{margin:1rem 0}.am-read p{max-width:80ch}.am-sources{font-size:.9rem}.am-read summary,.am-experiment summary{cursor:pointer}
+@media(max-width:35rem){.am-comparison{grid-template-columns:minmax(0,1fr);max-width:20rem;gap:.25rem}.am-arrow{line-height:.75;transform:rotate(90deg);font-size:1.2rem}.am-grid .am-byte{min-height:2.1rem}.am-controls{grid-template-columns:1fr}.am-controls output{display:block}.am-lines{grid-template-columns:1fr}.am-comparison h3{font-size:.88rem}}
+
+.am-grid .am-byte{position:relative;overflow:hidden;background:linear-gradient(102deg,color-mix(in srgb,var(--tile-ink) 19%,var(--bg-inset)),var(--bg-inset) 90%)}
+.am-byte::before{content:"";position:absolute;inset:0 auto 0 0;width:.22rem;background:var(--tile-ink)}
+.am-grid .am-source,.am-grid .am-selected{box-shadow:inset 0 0 0 1px currentColor}
+.am-grid .am-source{color:var(--plt-blue-300)}.am-grid .am-selected{color:var(--copper)}
+</style></head>
+<body><main class="math-page"><a class="skip" href="#lesson">Skip to the experiment</a>
+<nav class="math-top" aria-label="Cryptography workshop"><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">Cryptography workshop</a><details class="math-map"><summary>All eight math lessons</summary><ol><li><a href="cipher-wheel.html">Cipher Wheel</a> · Before computers</li><li><a href="shared-secret-clock.html">Shared Secret Clock</a> · 1976 · Diffie–Hellman</li><li><a href="des-halves.html">DES Halves</a> · 1977 · DES standard</li><li><a href="rsa-clock.html">RSA Clock</a> · 1977–78 · RSA</li><li><a href="curve-steps.html">Curve Steps</a> · 1985 · Elliptic curves proposed</li><li><strong aria-current="page">AES Mosaic</strong> · 2001 · AES standard</li><li><a href="chacha-mixer.html">ChaCha Mixer</a> · 2015 · ChaCha20-Poly1305 IETF profile</li><li><a href="lattice-rounding.html">Lattice Rounding</a> · 2024 · NIST post-quantum standards</li></ol></details></nav>
+<header class="math-head"><p class="math-kicker">6 / 8 &nbsp; · &nbsp; 2001 · AES standard</p><h1 class="t-tool-title">AES <mark>Mosaic</mark></h1><p class="math-intro">Move sixteen tiles through AES. Pick a tile to see which earlier bytes made it, then flip one bit and compare.</p></header>
+<div class="math-status" id="lesson-status" role="status">Pick an output tile to trace its input.</div>
+<noscript>Enable JavaScript to use the interactive controls.</noscript>
+<div class="math-lesson" id="lesson"><section class="panel am-work" aria-labelledby="am-title">
+  <div class="am-head"><div><span class="am-tag" id="am-round"></span><h2 id="am-title"></h2></div><div class="am-nav"><button type="button" id="am-prev">Back</button><button class="primary" type="button" id="am-next">Next operation</button></div></div>
+  <p id="am-step-caption"></p>
+  <div class="am-comparison">
+    <div><h3 id="am-before-title">Before</h3><div id="am-before" class="am-grid" aria-label="Bytes before this operation"></div></div>
+    <div class="am-arrow" aria-hidden="true">→</div>
+    <div><h3 id="am-after-title">After · pick a tile</h3><div id="am-after" class="am-grid" aria-label="Bytes after this operation"></div></div>
+  </div>
+  <div class="am-lens"><strong id="am-cell-name"></strong><div class="am-formula" id="am-formula"></div><p id="am-cell-note"></p></div>
+  <div class="am-controls"><label for="am-slider">Scrub through all ten rounds</label><output id="am-progress" for="am-slider"></output><input type="range" min="0" max="40" step="1" value="3" id="am-slider"></div>
+  <div class="am-shortcuts"><label for="am-jump">Jump to</label><select id="am-jump"><option value="0">Original input</option><option value="1">First key addition</option><option value="2">First substitution</option><option value="3" selected>First row shift</option><option value="4">First column mix</option><option value="5">End of round 1</option><option value="38">Start of final round</option><option value="40">Final ciphertext</option><option value="other" disabled>Selected operation</option></select></div>
+</section>
+<section class="panel am-experiment" aria-labelledby="am-input-title"><h2 id="am-input-title">Change one bit</h2><p>The example starts with a public test block and key. Flip the last bit of the first input byte. Compare the same operation across both runs.</p>
+  <button type="button" id="am-flip" aria-pressed="false">Flip one input bit</button> <button type="button" id="am-finish">Go to ciphertext</button>
+  <p id="am-diff"></p>
+  <details><summary>See the block, key and ciphertext</summary><dl class="am-lines"><dt>Input · 16 bytes</dt><dd id="am-input"></dd><dt>Key · 16 bytes</dt><dd id="am-key"></dd><dt>Ciphertext · 16 bytes</dt><dd id="am-cipher"></dd></dl><p id="am-check"></p></details>
+</section>
+<section class="panel am-read"><h2>How to read a tile</h2><p>One tile holds eight tiny switches, called bits. The two symbols on its face are a compact way to write their value. This numbering system counts from 0 to 9 and then A to F. For example, 0A means ten. The eight dots beneath each tile show the switches from left to right. The colored stripe follows a byte’s value as it moves. Several byte values share each color.</p>
+  <details><summary>How the four operations fit together</summary>
+  <p><strong>Replace.</strong> SubBytes uses the same reversible lookup table on every byte. AES builds the table using a multiplicative inverse and a fixed pattern of bit flips and combinations.</p>
+  <p><strong>Slide.</strong> ShiftRows moves the rows left by zero, one, two and three places. Tiles that pass the left edge return on the right.</p>
+  <p><strong>Blend.</strong> MixColumns makes each new tile from all four old tiles in its column. In each recipe, ×1 keeps a byte, ×2 shifts its bits left and discards the top bit. If the discarded bit was 1, flip the bits marked by 1B. For ×3, combine the ×2 result with the original using XOR. These are the multiplication rules of the finite field used by AES.</p>
+  <p><strong>Key.</strong> AddRoundKey combines each byte with a matching byte from the round key. The operation is XOR. A 1 in a key bit flips the matching data bit. A 0 leaves it alone. AES expands the original key into a different set of bytes for each round.</p></details>
+  <p>AES became a standard in 2001. This page computes every operation for one block using AES-128. Actual messages also need rules for safely combining blocks and checking integrity, as in <a href="message-seal.html">Message Seal</a>.</p>
+  <p class="am-sources"><a href="https://csrc.nist.gov/pubs/fips/197/final">NIST AES standard</a> · <a href="https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_Core128.pdf">NIST worked example, first block (PDF)</a></p>
+</section>
+</div>
+<footer class="math-foot"><p><strong>AES Mosaic</strong> · Part of the visual cryptography workshop for <a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">When an encryption upgrade means opening the cabinet</a>.</p><nav class="turns" aria-label="Previous and next lessons"><a href="curve-steps.html">← Curve Steps</a><a href="chacha-mixer.html">Next · ChaCha Mixer →</a></nav></footer>
+</main><script>(() => {
+  const $ = id => document.getElementById(id);
+  const parse = s => s.match(/[a-f0-9]{2}/gi).map(pair => Number.parseInt(pair, 16));
+  const hex = byte => byte.toString(16).toUpperCase().padStart(2, '0');
+  const hexBlock = bytes => bytes.map(hex).join('');
+  const groups = bytes => bytes.map(hex).join(' ').toUpperCase();
+  const sample = parse('6BC1BEE22E409F96E93D7E117393172A');
+  const key = parse('2B7E151628AED2A6ABF7158809CF4F3C');
+  const known = '3AD77BB40D7A3660A89ECAF32466EF97';
+  const sbox = parse(`
+    63 7c 77 7b f2 6b 6f c5 30 01 67 2b fe d7 ab 76
+    ca 82 c9 7d fa 59 47 f0 ad d4 a2 af 9c a4 72 c0
+    b7 fd 93 26 36 3f f7 cc 34 a5 e5 f1 71 d8 31 15
+    04 c7 23 c3 18 96 05 9a 07 12 80 e2 eb 27 b2 75
+    09 83 2c 1a 1b 6e 5a a0 52 3b d6 b3 29 e3 2f 84
+    53 d1 00 ed 20 fc b1 5b 6a cb be 39 4a 4c 58 cf
+    d0 ef aa fb 43 4d 33 85 45 f9 02 7f 50 3c 9f a8
+    51 a3 40 8f 92 9d 38 f5 bc b6 da 21 10 ff f3 d2
+    cd 0c 13 ec 5f 97 44 17 c4 a7 7e 3d 64 5d 19 73
+    60 81 4f dc 22 2a 90 88 46 ee b8 14 de 5e 0b db
+    e0 32 3a 0a 49 06 24 5c c2 d3 ac 62 91 95 e4 79
+    e7 c8 37 6d 8d d5 4e a9 6c 56 f4 ea 65 7a ae 08
+    ba 78 25 2e 1c a6 b4 c6 e8 dd 74 1f 4b bd 8b 8a
+    70 3e b5 66 48 03 f6 0e 61 35 57 b9 86 c1 1d 9e
+    e1 f8 98 11 69 d9 8e 94 9b 1e 87 e9 ce 55 28 df
+    8c a1 89 0d bf e6 42 68 41 99 2d 0f b0 54 bb 16`);
+  const timesTwo = x => ((x << 1) & 255) ^ (x & 128 ? 0x1b : 0);
+  function multiply(coefficient, x) {
+    if (coefficient === 1) return x;
+    if (coefficient === 2) return timesTwo(x);
+    return timesTwo(x) ^ x;
+  }
+  const weights = [[2,3,1,1],[1,2,3,1],[1,1,2,3],[3,1,1,2]];
+  // The state is stored by columns, as in FIPS 197.
+  const index = (row, column) => 4 * column + row;
+  function shiftedSource(i) {
+    const row = i % 4;
+    return index(row, (Math.floor(i / 4) + row) % 4);
+  }
+  function mixedByte(state, i) {
+    const column = Math.floor(i / 4);
+    return weights[i % 4].reduce((out, factor, row) => out ^ multiply(factor, state[index(row, column)]), 0);
+  }
+  function roundKeys(seed) {
+    const keys = [seed.slice()];
+    let roundConstant = 1;
+    for (let round = 1; round <= 10; round++) {
+      const last = keys[round - 1];
+      const temp = [sbox[last[13]] ^ roundConstant, sbox[last[14]], sbox[last[15]], sbox[last[12]]];
+      const next = [];
+      for (let i = 0; i < 16; i++) next[i] = last[i] ^ (i < 4 ? temp[i] : next[i - 4]);
+      keys.push(next);
+      roundConstant = timesTwo(roundConstant);
+    }
+    return keys;
+  }
+  const expanded = roundKeys(key);
+  function cipherTrace(input) {
+    const frames = [{stage:'input', round:0, after:input.slice(), before:input.slice()}];
+    let state = input.slice();
+    function apply(stage, round, calculate) {
+      const next = state.map(calculate);
+      frames.push({stage, round, before:state, after:next});
+      state = next;
+    }
+    apply('key', 0, (b,i) => b ^ expanded[0][i]);
+    for (let round = 1; round <= 10; round++) {
+      apply('replace', round, b => sbox[b]);
+      apply('shift', round, (_,i) => state[shiftedSource(i)]);
+      if (round < 10) apply('mix', round, (_,i) => mixedByte(state, i));
+      apply('key', round, (b,i) => b ^ expanded[round][i]);
+    }
+    return frames;
+  }
+  const other = sample.slice();
+  other[0] ^= 1;
+  const traces = [cipherTrace(sample), cipherTrace(other)];
+  let changed = false;
+  let step = 3;
+  let selected = index(1, 0);
+  const titles = {input:'Load sixteen tiles', key:'Apply the key', replace:'Replace each tile', shift:'Slide the rows', mix:'Blend each column'};
+  const swatches = ['--plt-blue-300','--plt-clay-600','--plt-moss-600','--plt-mustard-600','--plt-copper-500','--plt-blue-500'];
+  const swatch = byte => 'var(' + swatches[byte % swatches.length] + ')';
+  const captions = {
+    input:'Read down each column to follow the original byte order. Both boards show the starting block.',
+    key:'Imagine laying a pattern of switches over each tile. Each key bit marked 1 flips the matching data bit.',
+    replace:'Look up each tile in the same substitution table. The tile keeps its place and gets a new value.',
+    shift:'Slide each row left by its row number, starting at zero. A tile that passes the edge comes back on the right.',
+    mix:'Each new tile draws on all four tiles in its column. Pick an output tile to see its four ingredients.'
+  };
+  function sources(frame) {
+    if (frame.stage === 'shift') return [shiftedSource(selected)];
+    if (frame.stage === 'mix') return [0,1,2,3].map(row => index(row, Math.floor(selected / 4)));
+    return [selected];
+  }
+  function dots(value) {
+    const strip = document.createElement('span');
+    strip.className = 'am-dots';
+    strip.setAttribute('aria-hidden', 'true');
+    for (let n = 7; n >= 0; n--) {
+      const dot = document.createElement('i');
+      if ((value >> n) & 1) dot.className = 'lit';
+      strip.append(dot);
+    }
+    return strip;
+  }
+  function makeBoard(id, interactive) {
+    const entries = [];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      const i = index(r,c);
+      const cell = document.createElement(interactive ? 'button' : 'span');
+      cell.className = 'am-byte';
+      if (interactive) {
+        cell.type = 'button';
+        cell.addEventListener('click', () => {selected = i; render();});
+      } else cell.setAttribute('role', 'img');
+      entries[i] = cell;
+      $(id).append(cell);
+    }
+    return entries;
+  }
+  const beforeCells = makeBoard('am-before', false);
+  const afterCells = makeBoard('am-after', true);
+  function explain(frame, inputs) {
+    const row = selected % 4;
+    const col = Math.floor(selected / 4);
+    const source = frame.before[inputs[0]];
+    const result = frame.after[selected];
+    const output = hex(result);
+    let formula, note;
+    if (frame.stage === 'input') {
+      formula = hex(source) + ' → ' + output;
+      note = 'Byte ' + (selected + 1) + ' of the input is ' + result + ' in ordinary decimal counting.';
+    } else if (frame.stage === 'shift') {
+      const from = Math.floor(inputs[0] / 4);
+      formula = 'Column ' + (from + 1) + ' → column ' + (col + 1) + ' · ' + output;
+      note = row ? 'This row slides left by ' + row + (row === 1 ? ' place' : ' places') + '. The tile keeps its byte value.' : 'The top row slides zero places, so this tile stays put.';
+    } else if (frame.stage === 'replace') {
+      formula = hex(source) + ' → table → ' + output;
+      note = 'In the AES substitution table, use row ' + hex(source)[0] + ' and column ' + hex(source)[1] + '. That cell contains ' + output + '.';
+    } else if (frame.stage === 'key') {
+      const keyByte = expanded[frame.round][selected];
+      formula = hex(source) + ' ⊕ ' + hex(keyByte) + ' = ' + output;
+      const switches = keyByte.toString(2).padStart(8,'0');
+      note = 'The key byte reads ' + switches + ' in bits. Wherever you see a 1, the corresponding data bit flips.';
+    } else {
+      const products = inputs.map((s,r) => multiply(weights[row][r],frame.before[s]));
+      formula = inputs.map((s,r) => '(' + weights[row][r] + ' × ' + hex(frame.before[s]) + ')').join(' ⊕ ') + ' = ' + output;
+      note = 'After the byte multiplications, XOR combines ' + products.map(hex).join(', ') + ' into ' + output + '. Open the four-operation guide for the multiplication rule.';
+    }
+    $('am-cell-name').textContent = 'Selected tile · row ' + (row + 1) + ', column ' + (col + 1);
+    $('am-formula').textContent = formula;
+    $('am-cell-note').textContent = note;
+  }
+  function render() {
+    const active = traces[Number(changed)];
+    const frame = active[step];
+    const inputs = sources(frame);
+    $('am-title').textContent = titles[frame.stage];
+    $('am-round').textContent = frame.round === 0 ? 'Before round 1' : 'Round ' + frame.round + ' of 10';
+    $('am-step-caption').textContent = captions[frame.stage];
+    for (let i = 0; i < 16; i++) {
+      const pos = 'Row ' + (i % 4 + 1) + ', column ' + (Math.floor(i / 4) + 1);
+      const highlighted = inputs.includes(i);
+      beforeCells[i].style.setProperty('--tile-ink',swatch(frame.before[i]));
+      afterCells[i].style.setProperty('--tile-ink',swatch(frame.after[i]));
+      beforeCells[i].classList.toggle('am-source', highlighted);
+      beforeCells[i].setAttribute('aria-label', pos + ', ' + hex(frame.before[i]) + (highlighted ? ', feeds selected tile' : ''));
+      afterCells[i].classList.toggle('am-selected', i === selected);
+      afterCells[i].setAttribute('aria-pressed', String(i === selected));
+      afterCells[i].setAttribute('aria-label', pos + ', ' + hex(frame.after[i]));
+      beforeCells[i].replaceChildren(hex(frame.before[i]),dots(frame.before[i]));
+      afterCells[i].replaceChildren(hex(frame.after[i]),dots(frame.after[i]));
+    }
+    explain(frame, inputs);
+    $('am-progress').textContent = 'Step ' + step + ' of 40';
+    $('am-slider').value = step;
+    $('am-jump').value = Array.from($('am-jump').options).some(o => o.value === String(step)) ? String(step) : 'other';
+    $('am-prev').disabled = step === 0;
+    $('am-next').disabled = step === 40;
+    $('am-flip').setAttribute('aria-pressed', String(changed));
+    $('am-flip').textContent = changed ? 'Restore original bit' : 'Flip one input bit';
+    const distance = frame.after.filter((byte,i) => byte !== traces[0][step].after[i]).length;
+    $('am-diff').textContent = changed ? distance + ' of 16 tiles differ from the original run at this step.' : 'Showing the NIST example. The first input byte is 6B.';
+    $('am-input').textContent = groups(active[0].after);
+    $('am-key').textContent = groups(key);
+    $('am-cipher').textContent = groups(active[40].after);
+    $('am-check').textContent = changed ? 'Computed with the first input byte changed from 6B to 6A.' : (hexBlock(active[40].after) === known ? 'The complete ciphertext matches NIST’s published first block.' : 'The computed result differs from the published block.');
+    $('lesson-status').textContent = (step === 40 ? 'Ciphertext reached. The final round skips the column mix.' : titles[frame.stage] + '. Pick a tile on the output board to trace it back.');
+  }
+  $('am-slider').addEventListener('input', e => {step = Number(e.target.value);render();});
+  $('am-jump').addEventListener('change', e => {step = Number(e.target.value);render();});
+  $('am-prev').addEventListener('click', () => {step = Math.max(0,step - 1);render();});
+  $('am-next').addEventListener('click', () => {step = Math.min(40,step + 1);render();});
+  $('am-finish').addEventListener('click', () => {step = 40;render();});
+  $('am-flip').addEventListener('click', () => {changed = !changed;render();});
+  render();
+})();
+</script></body></html>

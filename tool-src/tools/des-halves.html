@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DES Halves · Ted’s Tools</title><meta name="description" content="Split a message in two. Flip selected switches, trade the halves, and work backward to recover every bit.">
+<link rel="canonical" href="https://tools.tedt.org/des-halves.html">
+<style>/* ============================================================
+   Ted's Tools — colors_and_type.css
+   The canonical token file. Import this in any artifact:
+       <link rel="stylesheet" href="colors_and_type.css">
+   Use the CSS vars below — never hardcode hex or px.
+
+   Primary mode: DARK. Light mode is provided but Ted's Tools
+   ship dark-first because the audience is developers in a
+   terminal-adjacent context.
+   ============================================================ */
+
+/* ---- Webfonts -------------------------------------------------
+   Inter Tight (display), Inter (body), JetBrains Mono (code/UI).
+   Loaded from Google Fonts CDN; offline notes in /fonts/README.md.
+   ----------------------------------------------------------- */
+
+/* ===============================================================
+   1. PALETTE — raw colors. Reference these only from the semantic
+      layer below.
+   =============================================================== */
+:root {
+  /* Dark-mode surfaces — a hair warmer than GitHub's #0d1117. */
+  --plt-bg-900:    #0c0f14;   /* page background, deepest */
+  --plt-bg-800:    #11151b;   /* sunken / textarea */
+  --plt-bg-700:    #161b22;   /* default panel surface */
+  --plt-bg-600:    #1c222b;   /* panel hover / raised */
+  --plt-bg-500:    #232a35;   /* even higher elevation, modal */
+  --plt-bg-mark:   #2c333a;   /* title-highlight box (the brand move) */
+
+  --plt-line-700:  #21262d;   /* faint divider */
+  --plt-line-600:  #30363d;   /* default 1px panel border */
+  --plt-line-500:  #484f58;   /* heavy / focus rule */
+
+  --plt-fg-50:     #f4f6f8;   /* highest contrast text */
+  --plt-fg-100:    #e6edf3;   /* primary text */
+  --plt-fg-200:    #b1bac4;   /* secondary text */
+  --plt-fg-300:    #7d8590;   /* muted helper text */
+  --plt-fg-400:    #6e7681;   /* placeholder, disabled label */
+  --plt-fg-500:    #484f58;   /* lowest readable / icon ghost */
+
+  /* Light-mode surfaces — same hues, inverted lightness. */
+  --plt-paper-50:  #ffffff;
+  --plt-paper-100: #f6f8fa;   /* light page bg */
+  --plt-paper-200: #eaeef2;
+  --plt-paper-300: #d0d7de;
+  --plt-paper-400: #afb8c1;
+
+  /* Blue — primary action (Render, Analyze, Pick Script). */
+  --plt-blue-700:  #1158c7;
+  --plt-blue-600:  #1f6feb;   /* primary button bg */
+  --plt-blue-500:  #388bfd;   /* hover */
+  --plt-blue-300:  #79b8ff;
+  --plt-blue-100:  rgba(31, 111, 235, 0.15);
+
+  /* Copper — secondary action, status-ready bullet, About footer. */
+  --plt-copper-700: #c25a1e;
+  --plt-copper-600: #f0883e;   /* default copper accent */
+  --plt-copper-500: #ff9b51;   /* hover */
+  --plt-copper-100: rgba(240, 136, 62, 0.14);
+  --plt-copper-bg-deep: #2a1408;   /* status banner ground (dark) */
+  --plt-copper-bg-mid:  #391d09;
+  --plt-copper-border:  #5c2d10;
+
+  /* Status hues — moss/mustard/clay, dark-mode tuned. */
+  --plt-moss-600:    #3fb950;   /* success fg on banner */
+  --plt-moss-bg:     #0d2818;
+  --plt-moss-border: #1f5436;
+
+  --plt-mustard-600: #d29922;
+  --plt-mustard-bg:  #2c2410;
+  --plt-mustard-border: #614a1e;
+
+  --plt-clay-600:    #f85149;
+  --plt-clay-bg:     #2e1112;
+  --plt-clay-border: #67272a;
+}
+
+/* ===============================================================
+   2. SEMANTIC TOKENS — dark mode (default).
+   =============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surface */
+  --bg:           var(--plt-bg-900);
+  --bg-sunken:    var(--plt-bg-800);
+  --bg-raised:   var(--plt-bg-700);
+  --bg-card:     var(--plt-bg-700);
+  --bg-inset:    var(--plt-bg-800);
+  --bg-hover:    var(--plt-bg-600);
+  --bg-modal:    var(--plt-bg-500);
+  --bg-overlay:  rgba(0, 0, 0, 0.6);
+  --bg-mark:     var(--plt-bg-mark);     /* the title highlight box */
+
+  /* Foreground */
+  --fg:           var(--plt-fg-100);
+  --fg-strong:    var(--plt-fg-50);
+  --fg-2:         var(--plt-fg-200);
+  --fg-muted:     var(--plt-fg-300);
+  --fg-placeholder: var(--plt-fg-400);
+  --fg-ghost:     var(--plt-fg-500);
+  --fg-on-accent: #ffffff;   /* text on blue button */
+  --fg-on-copper: #1a0c04;   /* text on filled copper (rare) */
+
+  /* Lines */
+  --rule:        var(--plt-line-600);
+  --rule-soft:   var(--plt-line-700);
+  --rule-strong: var(--plt-line-500);
+
+  /* Action — blue is primary, copper is secondary. */
+  --accent:        var(--plt-blue-600);
+  --accent-hover:  var(--plt-blue-500);
+  --accent-active: var(--plt-blue-700);
+  --accent-tint:   var(--plt-blue-100);
+
+  --copper:        var(--plt-copper-600);
+  --copper-hover:  var(--plt-copper-500);
+  --copper-tint:   var(--plt-copper-100);
+
+  --link:          var(--plt-blue-300);
+  --link-hover:    var(--plt-blue-500);
+
+  /* Status colors */
+  --success:        var(--plt-moss-600);
+  --success-bg:     var(--plt-moss-bg);
+  --success-border: var(--plt-moss-border);
+
+  --warn:           var(--plt-mustard-600);
+  --warn-bg:        var(--plt-mustard-bg);
+  --warn-border:    var(--plt-mustard-border);
+
+  --error:          var(--plt-clay-600);
+  --error-bg:       var(--plt-clay-bg);
+  --error-border:   var(--plt-clay-border);
+
+  /* Status-ready uses copper (this is the Ted's Tools default
+     "Ready — …" banner across every tool). */
+  --ready:          var(--plt-copper-600);
+  --ready-bg:       var(--plt-copper-bg-deep);
+  --ready-border:   var(--plt-copper-border);
+
+  /* Selection */
+  --selection-bg: rgba(31, 111, 235, 0.35);
+  --selection-fg: var(--plt-fg-50);
+
+  /* ----------- Type families ----------- */
+  --font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'IBM Plex Mono', 'Menlo', monospace;
+
+  /* ----------- Type scale ----------- */
+  --fs-display:   42px;   /* tool title — "QR Builder" */
+  --fs-h1:        32px;
+  --fs-h2:        22px;
+  --fs-h3:        17px;   /* panel headers — "Options" */
+  --fs-h4:        14px;
+  --fs-body:      14px;   /* default UI text */
+  --fs-body-lg:   15px;   /* longer-form running text */
+  --fs-small:     13px;
+  --fs-micro:     12px;
+  --fs-eyebrow:   11px;
+
+  /* ----------- Line heights ----------- */
+  --lh-tight:     1.15;
+  --lh-snug:      1.3;
+  --lh-normal:    1.5;
+  --lh-loose:     1.65;
+
+  /* ----------- Letter spacing ----------- */
+  --tracking-tight:    -0.02em;   /* display + h1 */
+  --tracking-normal:   -0.01em;   /* h2/h3 */
+  --tracking-body:     0;
+  --tracking-wide:     0.04em;
+  --tracking-eyebrow:  0.08em;
+
+  /* ----------- Weights ----------- */
+  --fw-regular:   400;
+  --fw-medium:    500;
+  --fw-semibold:  600;
+  --fw-bold:      700;
+  --fw-black:     800;
+
+  /* ----------- Spacing scale (4-pt) ----------- */
+  --s-0:    0;
+  --s-1:    4px;
+  --s-2:    8px;
+  --s-3:    12px;
+  --s-4:    16px;
+  --s-5:    20px;
+  --s-6:    24px;
+  --s-7:    32px;
+  --s-8:    48px;
+  --s-9:    64px;
+
+  /* ----------- Radii — slightly softer than I previously set. ----------- */
+  --r-0:   0;
+  --r-1:   4px;      /* small chips, kbd */
+  --r-2:   6px;      /* buttons, inputs */
+  --r-3:   8px;      /* panels, cards (default) */
+  --r-4:   12px;     /* large surfaces / modal */
+  --r-pill: 999px;   /* segment / category pill */
+
+  /* ----------- Borders ----------- */
+  --bw-1:  1px;
+  --bw-2:  2px;
+  --border:        var(--bw-1) solid var(--rule);
+  --border-soft:   var(--bw-1) solid var(--rule-soft);
+  --border-strong: var(--bw-1) solid var(--rule-strong);
+
+  /* ----------- Shadows — soft and short for dark mode. ----------- */
+  --shadow-0:     none;
+  --shadow-1:     0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-2:     0 1px 0 rgba(0, 0, 0, 0.3),
+                  0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3:     0 2px 0 rgba(0, 0, 0, 0.3),
+                  0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.35);
+
+  /* ----------- Motion ----------- */
+  --ease-out:    cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in:     cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-stand:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-normal:  180ms;
+  --dur-slow:    280ms;
+
+  /* ----------- Layout ----------- */
+  --content-max:    72ch;
+  --tool-max:       1280px;
+  --gutter:         var(--s-6);
+  --safe-padding:   var(--s-7);
+
+  /* z stack */
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sticky:  100;
+  --z-overlay: 1000;
+  --z-modal:   1100;
+  --z-toast:   1200;
+}
+
+/* ===============================================================
+   3. LIGHT MODE — provided for parity; not the default.
+      Activate explicitly with <html data-theme="light">.
+   =============================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg:          var(--plt-paper-100);
+  --bg-sunken:   var(--plt-paper-200);
+  --bg-raised:   var(--plt-paper-50);
+  --bg-card:     var(--plt-paper-50);
+  --bg-inset:    var(--plt-paper-100);
+  --bg-hover:    var(--plt-paper-200);
+  --bg-modal:    var(--plt-paper-50);
+  --bg-overlay:  rgba(15, 18, 22, 0.55);
+  --bg-mark:     #ebe5d4;
+
+  --fg:           #1f2328;
+  --fg-strong:    #0d1117;
+  --fg-2:         #4a5159;
+  --fg-muted:     #59636e;
+  --fg-placeholder: #8c959f;
+  --fg-ghost:     #afb8c1;
+  --fg-on-accent: #ffffff;
+  --fg-on-copper: #ffffff;
+
+  --rule:        var(--plt-paper-300);
+  --rule-soft:   var(--plt-paper-200);
+  --rule-strong: var(--plt-paper-400);
+
+  --link:        #0969da;
+  --link-hover:  #0550ae;
+
+  --ready:        #c25a1e;
+  --ready-bg:     #fff1e5;
+  --ready-border: #ffd6b3;
+
+  --success-bg:    #dafbe1;
+  --success-border:#b4f1c3;
+  --success:       #1a7f37;
+
+  --warn-bg:    #fff8c5;
+  --warn-border:#eac54f;
+  --warn:       #9a6700;
+
+  --error-bg:    #ffebe9;
+  --error-border:#ffc1ba;
+  --error:       #cf222e;
+
+  --selection-bg: rgba(31, 111, 235, 0.20);
+  --selection-fg: #0d1117;
+
+  --shadow-1: 0 1px 0 rgba(31, 35, 40, 0.04);
+  --shadow-2: 0 1px 0 rgba(31, 35, 40, 0.04),
+              0 4px 12px -2px rgba(31, 35, 40, 0.08);
+  --shadow-3: 0 2px 0 rgba(31, 35, 40, 0.04),
+              0 12px 28px -6px rgba(31, 35, 40, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(31, 111, 235, 0.30);
+}
+
+/* ===============================================================
+   4. RESET — just enough.
+   =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+  font-feature-settings: 'cv11', 'ss01', 'kern';   /* Inter niceties */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--selection-bg); color: var(--selection-fg); }
+
+/* ===============================================================
+   5. SEMANTIC TYPE — element-level defaults.
+   =============================================================== */
+.t-display, .display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+}
+
+/* Title with the selection-highlight word — the signature pattern.
+   Mark up like:  <h1 class="t-tool-title">QR <mark>Builder</mark> —
+                  <span class="t-tool-sub">QR Code Generator</span></h1>   */
+.t-tool-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-black);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.t-tool-title mark {
+  background: var(--bg-mark);
+  color: var(--fg-strong);
+  padding: 0 0.08em;
+  border-radius: 4px;
+  margin: 0 0.02em;
+}
+.t-tool-sub {
+  font-weight: var(--fw-medium);
+  color: var(--fg-muted);
+  margin-left: 0.3em;
+}
+
+h1, .t-h1 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--fg-strong);
+  margin: 0 0 var(--s-5) 0;
+}
+h2, .t-h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-normal);
+  color: var(--fg-strong);
+  margin: var(--s-7) 0 var(--s-3) 0;
+}
+h3, .t-h3 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+h4, .t-h4 {
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-h4);
+  line-height: var(--lh-snug);
+  color: var(--fg-strong);
+  margin: var(--s-5) 0 var(--s-2) 0;
+}
+
+.t-eyebrow {
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-eyebrow);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--fg-muted);
+}
+
+p, .t-body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
+  color: var(--fg);
+  margin: 0 0 var(--s-4) 0;
+  max-width: var(--content-max);
+}
+.t-small, small  { font-size: var(--fs-small); line-height: var(--lh-normal); color: var(--fg-2); }
+.t-micro         { font-family: var(--font-body); font-size: var(--fs-micro); color: var(--fg-muted); }
+.t-mono          { font-family: var(--font-mono); }
+.t-muted         { color: var(--fg-muted); }
+
+code, .t-code, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-inset);
+  padding: 0.08em 0.36em;
+  border: var(--bw-1) solid var(--rule-soft);
+  border-radius: var(--r-1);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: var(--fw-medium);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  border: var(--bw-1) solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  padding: 0.12em 0.48em;
+  display: inline-block;
+}
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: var(--lh-normal);
+  background: var(--bg-inset);
+  border: var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  overflow-x: auto;
+  color: var(--fg);
+}
+pre code { background: none; border: 0; padding: 0; }
+
+a, .t-link {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+a:hover { color: var(--link-hover); border-bottom-color: currentColor; }
+
+hr {
+  border: 0;
+  border-top: var(--border-soft);
+  margin: var(--s-6) 0;
+}
+
+/* Tool tagline that sits under the title (e.g.
+   "Paste text or a URL, and get a clean QR code. Press ⌘+Enter to render.") */
+.t-tagline {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  margin: var(--s-2) 0 var(--s-5) 0;
+  line-height: var(--lh-normal);
+}
+.t-tagline kbd { vertical-align: baseline; }
+
+/* About-footer paragraph. Bold-prefix the tool name. */
+.t-about {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--ready);
+  line-height: var(--lh-normal);
+}
+.t-about strong { color: var(--ready); font-weight: var(--fw-bold); }
+
+/* ===============================================================
+   6. LOCAL @font-face FALLBACK — see /fonts/README.md.
+   =============================================================== */
+/*
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterVariable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/InterTight-Variable.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 900;
+  src: url('./fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display: swap; }
+*/
+
+*{box-sizing:border-box}
+html{scroll-padding-block-start:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.55}
+.math-page{max-width:72rem;margin:0 auto;padding:0 clamp(1rem,4vw,3.5rem) 3rem;min-width:0}
+.math-page a{color:var(--plt-blue-300);text-decoration-thickness:.08em;text-underline-offset:.18em}
+.math-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;border-bottom:1px solid var(--rule);padding:1rem 0}
+.math-top a{font-weight:650}.math-head{padding:1.5rem 0 1.15rem}.math-kicker{color:var(--copper);font:600 .79rem/1.4 var(--font-mono);margin:0 0 .55rem}
+.math-head .t-tool-title{font-size:clamp(2.3rem,5vw,4rem);letter-spacing:-.055em;line-height:1.05;margin:0}
+.math-head p.math-intro{font-size:clamp(1rem,1.8vw,1.23rem);line-height:1.5;color:var(--fg-2);max-width:63ch;margin:.75rem 0 0}
+.math-status{padding:.65rem 1rem;border-left:.2rem solid var(--copper);color:var(--fg);background:var(--bg-card);margin:0 0 1rem}
+.math-lesson{min-width:0;font-size:1rem}.math-lesson>*{min-width:0}.math-lesson h2{font-family:var(--font-display);font-size:clamp(1.22rem,2.4vw,1.6rem);line-height:1.2;margin:0 0 .7rem}.math-lesson h3{font-family:var(--font-display);line-height:1.3}
+.math-lesson .panel{min-width:0;background:var(--bg-card);border:1px solid var(--rule);border-radius:var(--r-3);padding:clamp(.85rem,2vw,1.4rem);margin:0 0 1rem}
+.math-lesson .layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.math-lesson .controls{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem}
+.math-page button,.math-page select,.math-page input:not([type=range]):not([type=checkbox]):not([type=radio]){font:inherit;max-width:100%;border:1px solid var(--rule-strong);background:var(--bg-inset);color:var(--fg);border-radius:var(--r-2);padding:.46rem .65rem}
+.math-page button,.math-page select{cursor:pointer}.math-page button:hover:not(:disabled){border-color:var(--copper)}.math-page button:disabled{opacity:.6;cursor:default}
+.math-page .primary{background:var(--accent);color:var(--fg-on-accent);border-color:var(--accent)}.math-page :focus-visible{outline:3px solid var(--plt-blue-300);outline-offset:3px}
+.math-page input[type=range]{accent-color:var(--accent);max-width:100%}.math-page summary{cursor:pointer}.math-lesson .muted{color:var(--fg-2)}
+.math-foot{padding:1rem;border:1px solid var(--ready-border);background:var(--ready-bg);border-radius:var(--r-3);margin-top:1.5rem;color:var(--fg)}
+.math-foot p{margin:0}.math-foot .turns{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--ready-border);margin-top:.85rem;padding-top:.85rem}
+.math-map{font-size:.94rem}.math-map summary{color:var(--fg-2);text-decoration:underline;text-underline-offset:.18em}.math-map ol{padding-left:1.5rem}.math-map li{padding:.2rem 0}.math-map [aria-current]{color:var(--copper)}
+.math-page .skip{position:absolute;left:-10000px}.math-page .skip:focus{position:static}
+@media(max-width:43rem){.math-lesson .layout{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.math-page *, .math-page *:before,.math-page *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.dh-work,.dh-setup,.dh-notes{padding:clamp(.85rem,3vw,1.75rem);margin:1rem 0}
+.dh-toolbar,.dh-actions,.dh-pair,.dh-recipe,.dh-editor,.dh-final-pair{display:flex;align-items:center;gap:.65rem}
+.dh-toolbar{justify-content:space-between;flex-wrap:wrap}.dh-toolbar h2,.dh-setup h2,.dh-notes h2{margin:0}.dh-toolbar p{margin:.35rem 0}.dh-label{font-size:.82rem;color:var(--fg-2);display:block;line-height:1.4}
+.dh-track{display:flex;gap:.3rem;margin:1rem 0}.dh-track i{height:.32rem;background:var(--rule);border-radius:1rem;flex:1}.dh-track .done{background:var(--copper)}.dh-track .now{background:var(--accent-hover)}
+.dh-pair{align-items:stretch}.dh-half,.dh-final-pair>div{padding:.75rem;border:1px solid var(--rule);border-radius:var(--r-3);background:var(--bg-inset);flex:1;min-width:0;text-align:center}.dh-half>span,.dh-editor>div>span{display:block;margin-bottom:.45rem;font-size:.9rem;color:var(--fg-2)}
+.dh-lights,.dh-switches{display:flex;justify-content:center;gap:clamp(.12rem,.55vw,.32rem);font-family:var(--font-mono,monospace);font-variant-numeric:tabular-nums}
+.dh-lamp,.dh-switches button{display:grid;place-items:center;width:clamp(1.3rem,3.6vw,2.45rem);aspect-ratio:1;border:1px solid var(--rule-strong);border-radius:var(--r-1);background:var(--bg);color:var(--fg-2);font-size:clamp(.9rem,2.2vw,1.25rem);line-height:1}
+.dh-lamp.on,.dh-switches button[aria-pressed=true]{background:var(--accent-tint);border-color:var(--accent-hover);color:var(--fg-strong);font-weight:700}.dh-output .dh-lamp.on,#dh-out-r .on,#dh-out-l .on,#dh-mask .on,.dh-final-pair .on{background:var(--copper-tint);border-color:var(--copper)}
+.dh-bridge{text-align:center;color:var(--copper);font-size:1.3rem;line-height:1.3}.dh-recipe{justify-content:center;gap:clamp(.3rem,1.6vw,1.2rem);padding:.8rem .35rem;background:var(--bg-inset);border-radius:var(--r-3);text-align:center}.dh-recipe .dh-label{margin-bottom:.35rem}.dh-recipe>b{color:var(--copper)}.dh-recipe .dh-lamp{width:clamp(.9rem,2.3vw,1.65rem);font-size:clamp(.65rem,1.8vw,.98rem)}
+.dh-explain{margin:.6rem auto .1rem;text-align:center;max-width:50rem}.dh-editor{margin-top:1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));align-items:start}.dh-editor>div{text-align:center}.dh-switches button{padding:0;width:clamp(1.76rem,3vw,2.12rem);min-width:0;min-height:0;cursor:pointer}.dh-notes p{max-width:77ch}.dh-notes details{margin:1rem 0}.dh-notes summary{cursor:pointer}.dh-sources{font-size:.9rem}.dh-final-pair{margin:2rem 0 1rem}.dh-final-pair .dh-label{margin-bottom:.4rem}.dh-setup p{max-width:56ch}
+@media(max-width:32rem){.dh-half{padding:.4rem .15rem}.dh-recipe{gap:.2rem}.dh-recipe b{font-size:.9rem}.dh-recipe .dh-label{font-size:.66rem}.dh-editor{grid-template-columns:repeat(2,minmax(0,1fr))}.dh-actions{flex-wrap:wrap}}
+</style></head>
+<body><main class="math-page"><a class="skip" href="#lesson">Skip to the experiment</a>
+<nav class="math-top" aria-label="Cryptography workshop"><a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">Cryptography workshop</a><details class="math-map"><summary>All eight math lessons</summary><ol><li><a href="cipher-wheel.html">Cipher Wheel</a> · Before computers</li><li><a href="shared-secret-clock.html">Shared Secret Clock</a> · 1976 · Diffie–Hellman</li><li><strong aria-current="page">DES Halves</strong> · 1977 · DES standard</li><li><a href="rsa-clock.html">RSA Clock</a> · 1977–78 · RSA</li><li><a href="curve-steps.html">Curve Steps</a> · 1985 · Elliptic curves proposed</li><li><a href="aes-mosaic.html">AES Mosaic</a> · 2001 · AES standard</li><li><a href="chacha-mixer.html">ChaCha Mixer</a> · 2015 · ChaCha20-Poly1305 IETF profile</li><li><a href="lattice-rounding.html">Lattice Rounding</a> · 2024 · NIST post-quantum standards</li></ol></details></nav>
+<header class="math-head"><p class="math-kicker">3 / 8 &nbsp; · &nbsp; 1977 · DES standard</p><h1 class="t-tool-title">DES <mark>Halves</mark></h1><p class="math-intro">Split a message in two. Flip selected switches, trade the halves, and work backward to recover every bit.</p></header>
+<div class="math-status" id="lesson-status" role="status">Trace the first round with the sample switches.</div>
+<noscript>Enable JavaScript to use the interactive controls.</noscript>
+<div class="math-lesson" id="lesson"><section class="panel dh-work" aria-labelledby="dh-round-title">
+  <div class="dh-toolbar"><div><span class="dh-label" id="dh-way">Forward journey</span><h2 id="dh-round-title">Round 1 of 3</h2></div>
+    <div class="dh-actions"><button type="button" id="dh-back">Back</button><button type="button" class="primary" id="dh-next">Apply this round</button></div></div>
+  <div class="dh-track" aria-label="Round progress" id="dh-track"></div>
+  <div class="dh-board" id="dh-board">
+    <div class="dh-pair"><div class="dh-half"><span id="dh-in-l-label">Left in</span><div id="dh-l" class="dh-lights"></div></div><div class="dh-half"><span id="dh-in-r-label">Right in</span><div id="dh-r" class="dh-lights"></div></div></div>
+    <div class="dh-bridge" aria-hidden="true">↓</div>
+    <div class="dh-recipe"><div><span class="dh-label" id="dh-rot-label"></span><div id="dh-rot" class="dh-lights"></div></div><b aria-hidden="true">⊕</b><div><span class="dh-label">Round key</span><div id="dh-k" class="dh-lights"></div></div><b aria-hidden="true">=</b><div><span class="dh-label">Flip mask</span><div id="dh-mask" class="dh-lights"></div></div></div>
+    <p id="dh-explain" class="dh-explain"></p>
+    <div class="dh-bridge" aria-hidden="true">↓</div>
+    <div class="dh-pair"><div class="dh-half"><span id="dh-out-l-label"></span><div id="dh-out-l" class="dh-lights"></div></div><div class="dh-half"><span id="dh-out-r-label"></span><div id="dh-out-r" class="dh-lights"></div></div></div>
+  </div>
+  <div id="dh-finish" hidden><div class="dh-final-pair"><div><span class="dh-label">Left half</span><div id="dh-final-l" class="dh-lights"></div></div><div><span class="dh-label">Right half</span><div id="dh-final-r" class="dh-lights"></div></div></div><p id="dh-summary"></p></div>
+</section>
+<section class="panel dh-setup" aria-labelledby="dh-input-title">
+  <div class="dh-toolbar"><div><h2 id="dh-input-title">Change a switch</h2><p>Each square holds one bit. Click to switch between 0 and 1, then trace the new message.</p></div><button type="button" id="dh-reset">Restore example</button></div>
+  <div class="dh-editor"><div><span>Starting left</span><div id="dh-edit-l" class="dh-switches"></div></div><div><span>Starting right</span><div id="dh-edit-r" class="dh-switches"></div></div><div><span>Key 1</span><div id="dh-key-0" class="dh-switches"></div></div><div><span>Key 2</span><div id="dh-key-1" class="dh-switches"></div></div><div><span>Key 3</span><div id="dh-key-2" class="dh-switches"></div></div></div>
+</section>
+<section class="panel dh-notes">
+  <h2>Why can you undo it?</h2><p>A mask is a row of switches. A 1 flips the bit under it. A 0 leaves that bit alone. The symbol ⊕ means to apply this rule, called XOR. Flip a switch twice and it returns to its starting position.</p>
+  <p>Each round keeps one half intact, so you can recreate its mask on the return trip. Apply that mask to the changed half again to recover the original. This two-half design is called a Feistel network.</p>
+  <details><summary>How large was the real DES?</summary><p>The Data Encryption Standard, published in 1977, split a 64-bit block into two 32-bit halves. It derived 16 round keys from 56 secret key bits. Its round function expanded, keyed, substituted and rearranged bits. DES also reordered the block at the start and end, feeding the final halves into the last permutation in swapped order.</p><p>This small model uses three independently chosen four-bit keys and a simple rotate-and-XOR mask. It leaves the final halves in the order shown. NIST withdrew the DES standard in 2005. Use the model for learning.</p></details>
+  <p class="dh-sources"><a href="https://csrc.nist.gov/pubs/fips/46/final">Original 1977 standard</a> · <a href="https://csrc.nist.gov/pubs/fips/46-3/final">DES specification and withdrawal</a></p>
+</section>
+</div>
+<footer class="math-foot"><p><strong>DES Halves</strong> · Part of the visual cryptography workshop for <a href="https://tedt.org/When-an-Encryption-Upgrade-Means-Opening-the-Cabinet/">When an encryption upgrade means opening the cabinet</a>.</p><nav class="turns" aria-label="Previous and next lessons"><a href="shared-secret-clock.html">← Shared Secret Clock</a><a href="rsa-clock.html">Next · RSA Clock →</a></nav></footer>
+</main><script>(() => {
+  const $ = id => document.getElementById(id);
+  const bits = value => value.toString(2).padStart(4, '0');
+  const rotate = value => ((value << 1) & 15) | (value >> 3);
+  const defaults = [9, 6, 1, 10, 5];
+  let switches = defaults.slice();
+  let backward = false;
+  let applied = 0;
+  let seed = switches.slice(0, 2);
+
+  function runRound(pair, roundKey, reverse) {
+    const [left, right] = pair;
+    if (reverse) return [right ^ (rotate(left) ^ roundKey), left];
+    return [right, left ^ (rotate(right) ^ roundKey)];
+  }
+
+  function paintBits(id, value) {
+    const holder = $(id);
+    holder.replaceChildren();
+    holder.setAttribute('role', 'img');
+    holder.setAttribute('aria-label', bits(value));
+    for (const bit of bits(value)) {
+      const cell = document.createElement('span');
+      cell.className = 'dh-lamp' + (bit === '1' ? ' on' : '');
+      cell.setAttribute('aria-hidden', 'true');
+      cell.textContent = bit;
+      holder.append(cell);
+    }
+  }
+
+  const switchIds = ['dh-edit-l', 'dh-edit-r', 'dh-key-0', 'dh-key-1', 'dh-key-2'];
+  const names = ['Starting left', 'Starting right', 'Round key 1', 'Round key 2', 'Round key 3'];
+  function start() {
+    backward = false;
+    applied = 0;
+    seed = switches.slice(0, 2);
+  }
+
+  switchIds.forEach((id, row) => {
+    for (let col = 0; col < 4; col++) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-label', names[row] + ', bit ' + (col + 1));
+      button.addEventListener('click', () => {
+        switches[row] ^= 1 << (3 - col);
+        start();
+        render();
+        $('lesson-status').textContent = names[row] + ' changed. Start the new example with round 1.';
+      });
+      $(id).append(button);
+    }
+  });
+
+  function stateAfter(count) {
+    let pair = seed.slice();
+    for (let i = 0; i < count; i++) pair = runRound(pair, switches[2 + (backward ? 2 - i : i)], backward);
+    return pair;
+  }
+
+  function render() {
+    switchIds.forEach((id, row) => Array.from($(id).children).forEach((b, c) => {
+      const digit = bits(switches[row])[c];
+      b.textContent = digit;
+      b.setAttribute('aria-pressed', String(digit === '1'));
+    }));
+    const complete = applied === 3;
+    const pair = stateAfter(applied);
+    $('dh-back').disabled = applied === 0;
+    $('dh-finish').hidden = !complete;
+    $('dh-board').hidden = complete;
+    $('dh-way').textContent = backward ? 'Return journey · reverse key order' : 'Forward journey';
+    $('dh-next').textContent = complete ? (backward ? 'Run it again' : 'Reverse the rounds') : 'Apply this round';
+    const track = $('dh-track');
+    track.replaceChildren();
+    for (let i = 0; i < 3; i++) {
+      const dash = document.createElement('i');
+      dash.className = i < applied ? 'done' : (i === applied ? 'now' : '');
+      track.append(dash);
+    }
+    if (complete) {
+      const title = backward ? 'Original message recovered' : 'Three rounds complete';
+      $('dh-round-title').textContent = title;
+      paintBits('dh-final-l', pair[0]);
+      paintBits('dh-final-r', pair[1]);
+      $('dh-summary').textContent = backward ? 'The original halves match every switch in your starting message.' : 'Use the last key first to recover the starting message from these two halves.';
+      $('lesson-status').textContent = title + '. The halves now read ' + bits(pair[0]) + ' and ' + bits(pair[1]) + '.';
+      return;
+    }
+    const round = backward ? 2 - applied : applied;
+    const key = switches[2 + round];
+    const carried = backward ? pair[0] : pair[1];
+    const mask = rotate(carried) ^ key;
+    const output = runRound(pair, key, backward);
+    $('dh-round-title').textContent = (backward ? 'Undo round ' : 'Round ') + (round + 1) + ' of 3';
+    $('dh-rot-label').textContent = 'Rotate ' + (backward ? 'left' : 'right') + ' half';
+    $('dh-out-l-label').textContent = backward ? 'Recovered left · flip right' : 'Left out · copy right';
+    $('dh-out-r-label').textContent = backward ? 'Recovered right · copy left' : 'Right out · flip left';
+    $('dh-explain').textContent = backward ? 'The left half holds the old right half. Rebuild its mask, then flip the marked bits of the current right half.' : 'Slide the right half’s bits one place left, wrapping the first bit around. XOR with the round key. Each 1 in this mask flips a bit in the old left half.';
+    paintBits('dh-l', pair[0]); paintBits('dh-r', pair[1]);
+    paintBits('dh-rot', rotate(carried)); paintBits('dh-k', key); paintBits('dh-mask', mask);
+    paintBits('dh-out-l', output[0]); paintBits('dh-out-r', output[1]);
+    $('lesson-status').textContent = backward ? 'Follow the return path. Reuse key ' + (round + 1) + ' to undo this round.' : 'Trace round ' + (round + 1) + '. One half changes sides and the other changes its bits.';
+  }
+
+  $('dh-next').addEventListener('click', () => {
+    if (applied < 3) applied++;
+    else if (backward) start();
+    else {
+      seed = stateAfter(3);
+      backward = true;
+      applied = 0;
+    }
+    render();
+  });
+  $('dh-back').addEventListener('click', () => { if (applied > 0) applied--; render(); });
+  $('dh-reset').addEventListener('click', () => { switches = defaults.slice(); start(); render(); });
+  render();
+})();
+</script></body></html>
