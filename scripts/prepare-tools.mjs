@@ -173,6 +173,8 @@ for (const tool of catalog) {
   staticFiles.push('/' + dest);
 }
 await fs.writeFile(path.join(out, 'lib/tedt-org-tools-loader.js'), `(function(){if(document.querySelector('link[data-tedt-org-tools-css="true"]'))return;var link=document.createElement('link');link.rel='stylesheet';link.dataset.tedtOrgToolsCss='true';link.href=new URL(location.protocol==='file:'?'tedt-org-tools-local.css':'tedt-org-tools.css',document.currentScript.src).href;document.head.appendChild(link);}());\n`);
+await writeStatic('tools/ai-chat-window-models.mjs', 'ai-chat-window-models.mjs');
+staticFiles.push('/ai-chat-window-models.mjs');
 await writeStatic('tools/perplexity-projections/model.mjs', 'perplexity-projections/model.mjs');
 staticFiles.push('/perplexity-projections/model.mjs');
 // Keep the atlas datasets, ES module imports, publisher URLs and license files byte-exact.

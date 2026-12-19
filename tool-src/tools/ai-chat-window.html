@@ -245,7 +245,8 @@
               Refresh models
             </button>
           </div>
-          <p class="muted-note mb-0 mt-1">API code: <span id="modelCodeLabel" class="model-code">gpt-4o-mini</span></p>
+          <p id="modelMigrationNotice" class="muted-note mb-0 mt-1 d-none" role="status"></p>
+          <p class="muted-note mb-0 mt-1">API code: <span id="modelCodeLabel" class="model-code">gpt-6-luna</span></p>
         </div>
 
         <div class="mt-3">
@@ -341,6 +342,7 @@
 
   <script type="module">
     import { marked } from 'https://esm.run/marked';
+    import { DEFAULT_MODELS, MODEL_NAME_MAP, discoveredChatModels, migrateModelSelections, savedModel, chatRequest } from './ai-chat-window-models.mjs';
 
     const STORAGE_KEY_API = 'OPENAI_API_KEY';
     const STORAGE_KEY_API_KEYS = 'ai_chat_window_api_keys';
@@ -369,17 +371,7 @@
     const MAX_STORED = 50;
     const INITIAL_VISIBLE = 3;
     const TRUNCATE_LEN = 90;
-    const DEFAULT_MODELS = ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1', 'o4-mini', 'o3-mini'];
     const DEFAULT_OLLAMA_URL = 'http://localhost:11434';
-
-    const MODEL_NAME_MAP = {
-      'gpt-4o-mini': 'GPT-4o Mini',
-      'gpt-4o': 'GPT-4o',
-      'gpt-4.1-mini': 'GPT-4.1 Mini',
-      'gpt-4.1': 'GPT-4.1',
-      'o4-mini': 'o4-mini (Reasoning)',
-      'o3-mini': 'o3-mini (Reasoning)'
-    };
 
     const topStatus = document.getElementById('topStatus');
     const providerCardBody = document.getElementById('providerCardBody');
@@ -562,11 +554,11 @@
       }
       modelTargets.forEach(({ provider, model }) => {
         const row = document.createElement('tr');
-        row.innerHTML = `
-          <td>${providerLabel(provider)} · ${modelDisplayName(model)}</td>
-          <td><span class="model-code">${model}</span></td>
-          <td>${modelApiDefinition(model)}</td>
-        `;
+        [`${providerLabel(provider)} · ${modelDisplayName(model)}`, model, modelApiDefinition(model)].forEach(text => {
+          const cell = document.createElement('td');
+          cell.textContent = text;
+          row.appendChild(cell);
+        });
         modelTableBodyEl.appendChild(row);
       });
     }
@@ -752,7 +744,10 @@
 
       const targets = [];
       visibleProviders.forEach((provider) => {
-        const models = discoveredModelsByProvider[provider] || [];
+        const models = [...(discoveredModelsByProvider[provider] || [])];
+        const saved = savedModel(localStorage, provider, getCurrentProvider());
+        if (saved && !models.includes(saved)) models.push(saved);
+        discoveredModelsByProvider[provider] = models;
         if (models.length === 0) return;
 
         const group = document.createElement('optgroup');
@@ -846,16 +841,9 @@
     }
 
     function preferredModelOrder(a, b) {
-      const score = (id) => {
-        if (id === 'gpt-4o-mini') return 0;
-        if (id === 'gpt-4o') return 1;
-        if (id.startsWith('gpt-4.1')) return 2;
-        if (id.startsWith('gpt-4')) return 3;
-        if (id.startsWith('o4')) return 4;
-        if (id.startsWith('o3')) return 5;
-        if (id.startsWith('gpt-')) return 6;
-        if (id.startsWith('o')) return 7;
-        return 99;
+      const score = id => {
+        const index = DEFAULT_MODELS.indexOf(id);
+        return index < 0 ? DEFAULT_MODELS.length : index;
       };
       const diff = score(a) - score(b);
       return diff !== 0 ? diff : a.localeCompare(b);
@@ -973,24 +961,19 @@
         }
 
         const payload = await response.json();
-        const ids = (payload.data || [])
-          .map((m) => m.id)
-          .filter(Boolean)
-          .filter((id) => id.startsWith('gpt-') || id.startsWith('o') || id.includes('chat'))
-          .sort(preferredModelOrder);
-
-        const unique = [...new Set([...DEFAULT_MODELS, ...ids])];
+        const ids = discoveredChatModels(payload.data).sort(preferredModelOrder);
+        const unique = [...new Set(ids)];
         setModelOptions(unique, 'openai');
         appendMonitor('MODEL_DISCOVERY_PARSED', { count: unique.length, first: unique.slice(0, 10) });
         setMonitorErrorState(false);
 
         if (!silent) statusLine.textContent = `Loaded ${unique.length} models`;
       } catch (err) {
-        setModelOptions([], 'openai');
+        setModelOptions(DEFAULT_MODELS, 'openai');
         appendMonitor('MODEL_DISCOVERY_FAILED', String(err.message || err));
         setMonitorExpanded(true);
         setMonitorErrorState(true);
-        if (!silent) statusLine.textContent = 'Could not load model list; using defaults.';
+        statusLine.textContent = 'Could not load model list; using built-in and saved choices. Check API access before submitting.';
       }
     }
 
@@ -1071,7 +1054,7 @@
       const systemPrompt = systemPromptEl.value.trim();
       const content = contentPromptEl.value.trim();
       const activeTarget = getActiveTarget();
-      const model = activeTarget.model || 'gpt-4o-mini';
+      const model = activeTarget.model || DEFAULT_MODELS[0];
       const provider = activeTarget.provider || getCurrentProvider();
 
       if (!content) {
@@ -1148,7 +1131,7 @@
             return;
           }
 
-          const requestPayload = { model, messages, stream: true };
+          const requestPayload = chatRequest(model, messages);
           appendMonitor('CHAT_REQUEST', {
             url: 'https://api.openai.com/v1/chat/completions',
             method: 'POST',
@@ -1196,57 +1179,79 @@
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder('utf-8');
+        const localOpenAICompat = provider === 'ollama' && getLocalApiStyle() === 'openai';
+        const nativeOllama = provider === 'ollama' && !localOpenAICompat;
         let buffer = '';
         let chunks = 0;
+        let finishReason = '';
+        let refusal = '';
+        let doneSentinel = false;
+        let nativeDone = false;
 
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
+        function processStreamLine(line) {
+          const trimmed = line.trim();
+          if (!trimmed) return;
+          const payload = nativeOllama ? trimmed : (trimmed.startsWith('data:') ? trimmed.slice(5).trim() : '');
+          if (!payload) return;
+          if (!nativeOllama && payload === '[DONE]') {
+            doneSentinel = true;
+            appendMonitor('CHAT_STREAM_DONE', 'Received [DONE] sentinel');
+            return;
+          }
 
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-
-            const localApiStyle = provider === 'ollama' ? getLocalApiStyle() : 'openai';
-            const localOpenAICompat = provider === 'ollama' && localApiStyle === 'openai';
-            const payload = provider === 'ollama'
-              ? (localOpenAICompat ? (trimmed.startsWith('data:') ? trimmed.slice(5).trim() : '') : trimmed)
-              : (trimmed.startsWith('data:') ? trimmed.slice(5).trim() : '');
-            if (!payload) continue;
-
-            if ((provider !== 'ollama' || localOpenAICompat) && payload === '[DONE]') {
-              appendMonitor('CHAT_STREAM_DONE', 'Received [DONE] sentinel');
-              continue;
-            }
-
-            try {
-              const json = JSON.parse(payload);
-              const delta = provider === 'ollama'
-                ? (localOpenAICompat ? (json.choices?.[0]?.delta?.content || '') : (json.message?.content || ''))
-                : (json.choices?.[0]?.delta?.content || '');
-              if (delta) {
-                fullText += delta;
-                outputBox.innerHTML = marked.parse(fullText);
-                chunks += 1;
-                statusLine.textContent = `Streaming… (${chunks} chunks)`;
-                if (chunks % 20 === 0) {
-                  appendMonitor(provider === 'ollama' ? 'OLLAMA_CHAT_STREAM_PROGRESS' : 'CHAT_STREAM_PROGRESS', { chunks, chars: fullText.length });
-                }
-              }
-            } catch {
-              appendMonitor(provider === 'ollama' ? 'OLLAMA_CHAT_STREAM_NON_JSON' : 'CHAT_STREAM_NON_JSON', payload);
+          let json;
+          try {
+            json = JSON.parse(payload);
+          } catch {
+            appendMonitor(nativeOllama ? 'OLLAMA_CHAT_STREAM_NON_JSON' : 'CHAT_STREAM_NON_JSON', payload);
+            throw new Error('Invalid JSON in the response stream. Any partial text is kept.');
+          }
+          if (json.error) throw new Error(json.error.message || json.error || 'Streaming API error');
+          if (nativeOllama) {
+            nativeDone = json.done === true;
+            if (nativeDone) finishReason = json.done_reason || 'stop';
+          } else {
+            finishReason = json.choices?.[0]?.finish_reason || finishReason;
+            refusal += json.choices?.[0]?.delta?.refusal || '';
+          }
+          const delta = nativeOllama ? (json.message?.content || '') : (json.choices?.[0]?.delta?.content || '');
+          if (delta) {
+            fullText += delta;
+            outputBox.innerHTML = marked.parse(fullText);
+            chunks += 1;
+            statusLine.textContent = `Streaming… (${chunks} chunks)`;
+            if (chunks % 20 === 0) {
+              appendMonitor(nativeOllama ? 'OLLAMA_CHAT_STREAM_PROGRESS' : 'CHAT_STREAM_PROGRESS', { chunks, chars: fullText.length });
             }
           }
         }
 
-        if (!fullText) {
-          outputBox.classList.add('empty');
-          outputBox.textContent = 'No text content returned.';
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              processStreamLine(line);
+              if (doneSentinel || nativeDone) break;
+            }
+            if (doneSentinel || nativeDone) break;
+          }
+          // A complete final JSON/SSE line need not have a trailing newline.
+          if (!doneSentinel && !nativeDone) processStreamLine(buffer + decoder.decode());
+        } finally {
+          await reader.cancel().catch(() => {});
+          reader.releaseLock();
         }
+
+        if (refusal) throw new Error('The model declined this request. Revise the prompt and try again.');
+        if (finishReason === 'length') throw new Error('The reply reached its token limit. Any partial text is kept; try a shorter request.');
+        if (finishReason === 'content_filter') throw new Error('The response was stopped by content filtering.');
+        if (finishReason && finishReason !== 'stop') throw new Error('The response ended without a supported text completion. Any partial text is kept.');
+        if (!doneSentinel && !nativeDone && !finishReason) throw new Error('The response stream ended before completion. Any partial text is kept.');
+        if (!fullText) throw new Error('No text content returned. Revise the prompt or choose another model.');
 
         appendMonitor(provider === 'ollama' ? 'OLLAMA_CHAT_COMPLETE' : 'CHAT_COMPLETE', { chunks, chars: fullText.length, model });
         statusLine.textContent = 'Done';
@@ -1259,6 +1264,7 @@
         const message = String(err?.message || err || 'Unknown error');
         const likelyCors = provider === 'ollama' && isLikelyCorsPreflightFailure(message);
         statusLine.textContent = '';
+        setTopStatus('Request failed. Your draft and settings are saved.', 'danger');
         appendMonitor(provider === 'ollama' ? 'OLLAMA_CHAT_FAILURE' : 'CHAT_FAILURE', {
           error: message,
           likelyCorsPreflight: likelyCors,
@@ -1534,9 +1540,21 @@
       providerSelectEl.value = savedProvider === 'ollama' && !isOllamaEnabled() ? 'openai' : savedProvider;
       localStorage.setItem(STORAGE_KEY_PROVIDER, providerSelectEl.value);
 
-      localStorage.setItem(STORAGE_KEY_ACTIVE_MODEL_PROVIDER, providerSelectEl.value);
+      if (!localStorage.getItem(STORAGE_KEY_ACTIVE_MODEL_PROVIDER)) {
+        localStorage.setItem(STORAGE_KEY_ACTIVE_MODEL_PROVIDER, providerSelectEl.value);
+      }
+      const preferredModelKey = localStorage.getItem(STORAGE_KEY_ACTIVE_TARGET) ? STORAGE_KEY_ACTIVE_TARGET : STORAGE_KEY_MODEL;
+      const modelChanges = migrateModelSelections(localStorage, getCurrentProvider());
+      const activeModelChange = modelChanges.find(change => change.key === preferredModelKey);
+      if (activeModelChange) {
+        const notice = document.getElementById('modelMigrationNotice');
+        const replacement = activeModelChange.next.split('::')[1];
+        notice.textContent = `Your saved OpenAI model was updated to ${replacement} for API compatibility.`;
+        notice.classList.remove('d-none');
+      }
 
       updateProviderUI();
+      rebuildModelOptions();
 
       const history = loadHistory();
       if (history.length > 0) {
