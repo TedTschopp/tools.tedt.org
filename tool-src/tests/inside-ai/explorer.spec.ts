@@ -17,7 +17,7 @@ test('recorded examples and all layers/heads work without requesting the model',
   page.on('pageerror', error => errors.push(error.message));
   await openExplorer(page);
   await expect(page.locator('main h1')).toHaveCount(1);
-  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://tedt.org/inside-ai/');
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://tools.tedt.org/inside-ai/');
   const examples = page.getByTestId('example-select');
   await expect(examples.locator('option')).toHaveCount(5);
   for (let index = 0; index < 5; index++) {
@@ -185,32 +185,26 @@ test('static lessons and attribution remain useful without JavaScript', async ({
 });
 
 test('Inside AI is discoverable and navigation fits desktop and mobile', async ({ page }) => {
-  for (const path of ['/', '/assessments/ai-coding-maturity-assessment/', '/assessments/enterprise-ai-maturity-assessment/']) {
-    await page.goto(path, { waitUntil: 'domcontentloaded' });
-    const navigation = page.locator('nav[aria-label="Primary"]').first();
-    const item = navigation.locator('a[href$="/inside-ai/"],button[data-href$="/inside-ai/"]').first();
-    for (const width of [390, 1024, 1200, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      const toggle = navigation.locator('.navbar-toggler');
-      if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
-      await expect(item).toBeVisible();
-      expect(await navigation.locator('.navbar-nav > .nav-item').evaluateAll(items => items.filter(element => {
-        const r = element.getBoundingClientRect();
-        return r.width > 0 && (r.left < 0 || r.right > innerWidth + 1);
-      }).map(element => element.textContent?.trim()))).toEqual([]);
-    }
-    if (path === '/') {
-      const labels = await navigation.locator('.navbar-nav > .nav-item > .nav-link').allTextContents();
-      const names = labels.map(value => value.trim());
-      expect(names.indexOf('Inside AI')).toBe(names.indexOf('Game Theory') + 1);
-      await expect(page.locator('#inside-ai-feature-title')).toHaveCount(0);
-    }
-  }
-  await page.goto('/tools/');
-  await expect(page.getByRole('link', { name: /Inside AI/ }).first()).toBeVisible();
-  for (const path of ['/category/ai/', '/Agents-Dont-Click/']) {
-    await page.goto(path, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('link', { name: /Explore Inside AI/ })).toHaveAttribute('href', '/inside-ai/');
+  const liveTool = 'https://tools.tedt.org/inside-ai/';
+  for (const width of [390, 1024, 1200, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const catalog = page.getByRole('navigation', { name: 'Tools', exact: true });
+    await expect(catalog.getByRole('link', { name: 'Catalog', exact: true })).toHaveAttribute('href', '/');
+    expect(await catalog.getByRole('link').evaluateAll(links => links.filter(link => {
+      const r = link.getBoundingClientRect();
+      return r.width > 0 && (r.left < 0 || r.right > innerWidth + 1);
+    }).map(link => link.textContent?.trim()))).toEqual([]);
+    await page.locator('#search').fill('Inside AI');
+    const card = page.locator('[data-tool-card]:not([hidden])').filter({ has: page.getByRole('heading', { name: 'Inside AI', exact: true }) });
+    await expect(card).toBeVisible();
+    await expect(card.locator('a.open-link')).toHaveAttribute('href', liveTool);
+    await card.getByRole('link', { name: 'Inside AI', exact: true }).click();
+    await expect(page).toHaveURL(/\/about\/inside-ai\/$/);
+    const open = page.getByRole('link', { name: 'Open Inside AI' });
+    await expect(open).toBeVisible();
+    await expect(open).toHaveAttribute('href', liveTool);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   }
 });
 

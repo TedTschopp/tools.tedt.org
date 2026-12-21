@@ -131,12 +131,12 @@
 	</div>
 {/if}
 
+<!-- Keep the panel fully opaque while the matrix inside it animates. -->
 {#if $weightPopover === 'qkv'}
 	<div
 		bind:this={popoverEl}
 		class="qkv-weight-popover weight-popover"
 		style={`left:${qkvPos.left}px;top:${qkvPos.top}px;`}
-		in:fade={{ duration: 300 }}
 		role="group"
 	>
 		<QkvWeightPopover></QkvWeightPopover>
@@ -147,7 +147,6 @@
 		bind:this={popoverEl}
 		class="attention-weight-popover weight-popover"
 		style={`left:${attentionPos.left}px;top:${attentionPos.top}px;`}
-		in:fade={{ duration: 300 }}
 		role="group"
 	>
 		<AttentionWeightPopover></AttentionWeightPopover>
@@ -158,7 +157,6 @@
 		bind:this={popoverEl}
 		class="mlp-weight-popover weight-popover"
 		style={`left:${mlpPos.left}px;top:${mlpPos.top}px;`}
-		in:fade={{ duration: 300 }}
 		role="group"
 	>
 		<MLPWeightPopover></MLPWeightPopover>
@@ -169,7 +167,6 @@
 		bind:this={popoverEl}
 		class="mlp-weight-popover weight-popover"
 		style={`left:${mlpDownPos.left}px;top:${mlpDownPos.top}px;`}
-		in:fade={{ duration: 300 }}
 		role="group"
 	>
 		<MLPDownWeightPopover></MLPDownWeightPopover>
@@ -180,7 +177,6 @@
 		bind:this={popoverEl}
 		class="softmax-weight-popover weight-popover"
 		style={`left:${softmaxPos.left}px;top:${softmaxPos.top}px;`}
-		in:fade={{ duration: 300 }}
 		role="group"
 	>
 		<LogitWeightPopover></LogitWeightPopover>

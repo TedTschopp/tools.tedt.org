@@ -4,7 +4,21 @@ import fs from 'node:fs/promises';
 const routes=JSON.parse(await fs.readFile(new URL('../reports/migration-routes.json',import.meta.url),'utf8'));
 test('every inventoried source file is present in a clean checkout',async()=>{
  const inventory=JSON.parse(await fs.readFile(new URL('../reports/source-inventory.json',import.meta.url),'utf8'));
- await Promise.all(inventory.importedFiles.map(async file=>{await fs.access(new URL('../'+file.destination,import.meta.url));}));
+ const bundle = new URL('../tool-src/inside-ai/assets/', import.meta.url);
+ const entry = await fs.readFile(new URL('inside-ai.js', bundle), 'utf8');
+ await Promise.all(inventory.importedFiles.map(async file=>{
+   // Match hashed Vite chunks by their original roles. Each current file
+   // must be unique, loaded by Inside AI and included in the site build.
+   const chunk = file.source.match(/^inside-ai\/assets\/(assets\/worker|ex[1-4])-[\w-]+\.js$/);
+   if (!chunk) return fs.access(new URL('../'+file.destination,import.meta.url));
+   const dir = chunk[1].startsWith('assets/') ? 'assets/' : '';
+   const name = chunk[1].slice(dir.length);
+   const files = (await fs.readdir(new URL(dir || '.', bundle))).filter(f=>f.startsWith(name+'-') && f.endsWith('.js'));
+   assert.equal(files.length, 1, chunk[1]);
+   assert.ok(entry.includes(files[0]), files[0]);
+   assert.ok(routes.staticFiles.includes('/inside-ai/assets/'+dir+files[0]), files[0]);
+   await fs.access(new URL(dir+files[0], bundle));
+ }));
 });
 test('Traveller and external launch addresses remain at their original hosts',()=>{
  assert.ok(routes.retainedLaunchUrls.includes('https://tedt.org/RPG/Traveller/Character-Sheet.html'));

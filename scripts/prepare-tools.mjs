@@ -155,11 +155,25 @@ for (const f of inventory.importedFiles) {
   const p = f.source;
   let dest = null;
   if (p.startsWith('tools/') && p !== 'tools/index.html') dest = p.slice(6);
-  else if (/^(?:js|css|fonts|img|RPG|media|assets|data)\//.test(p) || p.startsWith('inside-ai/assets/')) dest = p;
+  else if (/^(?:js|css|fonts|img|RPG|media|assets|data)\//.test(p)) dest = p;
   else if (/^(favicon|apple-touch-icon)/.test(p)) dest = p;
   if (!dest || dest.endsWith('.scss')) continue;
   await writeStatic(p, dest);
   staticFiles.push('/' + dest);
+}
+// Vite changes the worker and example filenames when Inside AI is rebuilt.
+// Preserve the historical inventory and publish the current bundle intact.
+const insideAssets = path.join(source, 'inside-ai/assets');
+const bundleFiles = await fs.readdir(insideAssets, {recursive: true, withFileTypes: true});
+const assets = bundleFiles.filter(entry => entry.isFile())
+  .map(entry => path.relative(source, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+  .filter(file => !file.split('/').some(part => part.startsWith('.')))
+  .sort();
+for (const file of assets) {
+  const dest = path.join(out, file);
+  await fs.mkdir(path.dirname(dest), {recursive: true});
+  await fs.copyFile(path.join(source, file), dest);
+  staticFiles.push('/' + file);
 }
 await writeStatic('assets/traveller-sheet.js', 'assets/traveller-sheet.js');
 staticFiles.push('/assets/traveller-sheet.js');
